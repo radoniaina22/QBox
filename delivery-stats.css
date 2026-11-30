@@ -430,7 +430,7 @@
     #view-history .hc-report-month input { padding: .3rem .35rem; border: 0; border-radius: 8px; background: transparent; color: var(--qb-text); font-size: .76rem; font-weight: 700; }
     #view-history .hc-report-month input:focus { outline: none; box-shadow: var(--qb-ring); }
     #view-history .hc-report-status { flex-basis: 100%; color: var(--qb-muted); font-size: .72rem; font-weight: 600; text-align: right; }
-    #view-history .hc-report-status:empty { display: none; }
+    #view-history .hc-report-status:empty, #view-history .hc-report [hidden] { display: none; }
     #view-history .hc-filters { display: grid; gap: .7rem; padding: .95rem 1.15rem; border-bottom: 1px solid var(--qb-line-soft); background: linear-gradient(180deg, var(--qb-surface-2), var(--qb-surface)); }
     #view-history .hc-presets { display: flex; flex-wrap: wrap; gap: .4rem; }
     #view-history .hc-presets button {

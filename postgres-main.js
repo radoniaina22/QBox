@@ -4390,6 +4390,40 @@
         }
     }
 
+    // Envoi par e-mail (administrateurs) : la fonction Edge qbox-alerts fabrique le PDF du mois choisi pour le site
+    // sélectionné et l'envoie aux abonnés (pilotes, pilotes RD, administrateurs) ; le PDF n'est pas conservé.
+    let flightReportSending = false;
+
+    async function sendFlightMonthlyReport() {
+        if (flightReportSending || userRole !== 'admin') return;
+        const status = $('flight-report-status');
+        const month = $('flight-report-month').value;
+        const port = portSelect.value, requestGeneration = sessionGeneration;
+        if (!/^\d{4}-\d{2}$/.test(month)) {
+            status.textContent = 'Choisissez un mois.';
+            return;
+        }
+        if (!port) {
+            status.textContent = 'Aucun site sélectionné.';
+            return;
+        }
+        const label = dsMonth(month, true);
+        const button = $('flight-report-email');
+        flightReportSending = true;
+        button.disabled = true;
+        status.textContent = 'Envoi en cours…';
+        try {
+            const recipients = await api('/rest/v1/rpc/qbox_send_monthly_flight_report', { selected_month: `${month}-01`, selected_port: port }, true);
+            if (sessionGeneration !== requestGeneration) return;
+            status.textContent = `Rapport de ${label} envoyé à ${Number(recipients) || 0} destinataire(s) abonné(s) : il arrive dans quelques minutes, en PDF joint.`;
+        } catch (error) {
+            if (sessionGeneration === requestGeneration) status.textContent = `Envoi impossible : ${error.message}`;
+        } finally {
+            flightReportSending = false;
+            button.disabled = false;
+        }
+    }
+
     function flightReportTable(head, rows, numeric, className = '') {
         const table = dsElement('table', className);
         const thead = dsElement('thead'), header = dsElement('tr');
@@ -10380,6 +10414,8 @@
         }
         // Historique : registre des clôtures et sorties d'avant Q.box toujours repliés à l'ouverture de l'écran.
         if (view === 'history' && activeView !== 'history') collapseHistoryBlocks();
+        // Envoi du rapport mensuel des vols par e-mail : administrateurs seulement.
+        if (view === 'history') $('flight-report-email').hidden = userRole !== 'admin';
         activeView = view;
         const dashboard = view === 'dashboard';
         const native = nativeViewIds.includes(view);
@@ -10535,7 +10571,7 @@
     async function openAlerts() {
         const generation = ++alertsGeneration, requestGeneration = sessionGeneration;
         $('alerts-form').reset();
-        for (const id of ['alerts-weekly', 'alerts-stockout', 'alerts-reports', 'alerts-validations', 'alerts-operations', 'alerts-submit']) $(id).disabled = true;
+        for (const id of ['alerts-weekly', 'alerts-stockout', 'alerts-reports', 'alerts-validations', 'alerts-operations', 'alerts-monthly-flights', 'alerts-submit']) $(id).disabled = true;
         $('alerts-status').textContent = 'Chargement…';
         $('alerts-dialog').showModal();
         try {
@@ -10546,7 +10582,8 @@
             $('alerts-reports').checked = !!preferences?.reports;
             $('alerts-validations').checked = preferences?.validations !== false;
             $('alerts-operations').checked = preferences?.operations !== false;
-            for (const id of ['alerts-weekly', 'alerts-stockout', 'alerts-reports', 'alerts-validations', 'alerts-operations', 'alerts-submit']) $(id).disabled = false;
+            $('alerts-monthly-flights').checked = !!preferences?.monthly_flights;
+            for (const id of ['alerts-weekly', 'alerts-stockout', 'alerts-reports', 'alerts-validations', 'alerts-operations', 'alerts-monthly-flights', 'alerts-submit']) $(id).disabled = false;
             $('alerts-status').textContent = preferences?.customized ? '' : 'Réglage par défaut selon votre rôle.';
         } catch (error) {
             if (generation === alertsGeneration) $('alerts-status').textContent = `Préférences indisponibles : ${error.message}`;
@@ -10559,7 +10596,7 @@
         $('alerts-submit').disabled = true;
         $('alerts-status').textContent = 'Enregistrement…';
         try {
-            await api('/rest/v1/rpc/qbox_set_alert_preferences', { weekly: $('alerts-weekly').checked, stockout: $('alerts-stockout').checked, reports: $('alerts-reports').checked, validations: $('alerts-validations').checked, operations: $('alerts-operations').checked }, true);
+            await api('/rest/v1/rpc/qbox_set_alert_preferences', { weekly: $('alerts-weekly').checked, stockout: $('alerts-stockout').checked, reports: $('alerts-reports').checked, validations: $('alerts-validations').checked, operations: $('alerts-operations').checked, monthly_flights: $('alerts-monthly-flights').checked }, true);
             if (generation !== alertsGeneration || requestGeneration !== sessionGeneration) return;
             $('alerts-status').textContent = 'Préférences enregistrées.';
         } catch (error) {
@@ -10620,6 +10657,7 @@
         // Rapport mensuel des vols (pilotes).
         setupFlightReportMonth();
         $('flight-report-open').addEventListener('click', openFlightMonthlyReport);
+        $('flight-report-email').addEventListener('click', sendFlightMonthlyReport);
         $('flight-report-month').addEventListener('change', () => { $('flight-report-status').textContent = ''; });
         // Statistiques techniques : période, liste des CSB, recopie manuelle (administrateurs).
         for (const preset of TECHNICAL_PRESETS)
