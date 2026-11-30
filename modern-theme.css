@@ -1914,9 +1914,24 @@ html .report-csb h4 { color: #1a4fb5; }
     html #view-stock-analysis .sa-alert-body { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
     html #view-stock-analysis .sa-alert-title { color: var(--qb-text); font-size: .84rem; font-weight: 800; }
     html #view-stock-analysis .sa-alert-text { color: var(--qb-muted); font-size: .7rem; }
-    html #view-stock-analysis .sa-alert-groups { display: grid; gap: .4rem; margin-top: .5rem; }
-    html #view-stock-analysis .sa-alert-group { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
-    html #view-stock-analysis .sa-alert-district { min-width: 6.5rem; margin-right: .25rem; color: var(--qb-text-2); font-size: .64rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+    html #view-stock-analysis .sa-alert-body { flex: 1; }
+    /* Résumé compact : un compteur par district. */
+    html #view-stock-analysis .sa-alert-summary { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+    html #view-stock-analysis .sa-alert-pill { display: inline-flex; align-items: center; gap: .4rem; padding: .18rem .3rem .18rem .6rem; border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent); border-radius: 999px; background: var(--qb-surface); cursor: help; }
+    html #view-stock-analysis .sa-alert-count { min-width: 1.5rem; padding: .05rem .4rem; border-radius: 999px; background: var(--tone); color: #fff; font-family: var(--qb-font-mono); font-size: .64rem; text-align: center; }
+    html #view-stock-analysis .sa-alert-district { color: var(--qb-text-2); font-size: .64rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+    /* Détail replié : une ligne par CSB, zone à hauteur limitée. */
+    html #view-stock-analysis .sa-alert-details { margin-top: .5rem; }
+    html #view-stock-analysis .sa-alert-toggle { width: fit-content; color: var(--tone); font-size: .7rem; font-weight: 800; cursor: pointer; }
+    html #view-stock-analysis .sa-alert-groups { display: grid; gap: .65rem; max-height: 320px; margin-top: .5rem; padding: .6rem .7rem; overflow-y: auto; border: 1px solid var(--qb-line); border-radius: 12px; background: var(--qb-surface); }
+    html #view-stock-analysis .sa-alert-group { display: grid; gap: .25rem; }
+    html #view-stock-analysis .sa-alert-group > .sa-alert-district { padding-bottom: .15rem; border-bottom: 1px solid var(--qb-line); }
+    html #view-stock-analysis .sa-alert-csb { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr; gap: .6rem; align-items: baseline; }
+    html #view-stock-analysis .sa-alert-csb-name { color: var(--qb-text); font-size: .7rem; font-weight: 700; }
+    html #view-stock-analysis .sa-alert-products { display: flex; flex-wrap: wrap; gap: .25rem; min-width: 0; }
+    html #view-stock-analysis .sa-alert-product { max-width: 14rem; overflow: hidden; padding: .08rem .45rem; border: 1px solid color-mix(in srgb, #dc2626 30%, transparent); border-radius: 6px; background: color-mix(in srgb, #dc2626 8%, var(--qb-surface)); color: color-mix(in srgb, #dc2626 75%, var(--qb-text)); font-size: .62rem; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; cursor: help; }
+    html #view-stock-analysis .sa-alert-product.is-delivered { border-style: dashed; }
+    html #view-stock-analysis .sa-alert-given { color: var(--qb-primary-ink); font-family: var(--qb-font-mono); font-size: .6rem; font-weight: 800; }
 
     /* ---------- Réglages et légende ---------- */
     html #view-stock-analysis .sa-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .9rem 1.5rem; }
@@ -2024,6 +2039,9 @@ html .report-csb h4 { color: #1a4fb5; }
         cursor: help;
     }
     html #view-stock-analysis .sa-chip.sa-status-rupture { background: #dc2626; border-color: #dc2626; color: #fff; }
+    /* Stock estimé (relevé + livré depuis) : chiffre principal et mention « +N livré(s) » discrète. */
+    html #view-stock-analysis .sa-estimate { display: block; color: var(--qb-text); font-weight: 700; }
+    html #view-stock-analysis .sa-delivered { display: block; margin-top: .15rem; color: var(--qb-primary-ink); font-family: var(--qb-font-mono); font-size: .62rem; font-weight: 700; white-space: nowrap; }
 
     @media (max-width: 1100px) {
         html #view-stock-analysis .sa-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -2035,7 +2053,7 @@ html .report-csb h4 { color: #1a4fb5; }
         html #view-stock-analysis .sa-chart-pair { grid-template-columns: 1fr; }
         html #view-stock-analysis .sa-select { min-width: 0; width: 100%; }
         html #view-stock-analysis .sa-fields, html #view-stock-analysis .sa-field:first-child { width: 100%; }
-        html #view-stock-analysis .sa-alert-district { width: 100%; }
+        html #view-stock-analysis .sa-alert-csb { grid-template-columns: 1fr; gap: .2rem; }
     }
 }
 

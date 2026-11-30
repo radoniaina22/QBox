@@ -7213,17 +7213,23 @@
         return {key: label, label};
     }
 
+    // Quantité livrée pendant la campagne du relevé (vols et expéditions clôturés), par CSB et intrant.
+    const analysisDeliveredKey = row => `${row.csb_id}:${row.product_id}`;
+
     // Agrège les évaluations d'un intrant par niveau géographique (lignes d'un même instantané).
-    function analysisGroups(rows, level, productId) {
+    // delivered (facultatif, dernier relevé seulement) : livré depuis le relevé, pour le stock estimé ;
+    // les statuts (dont la rupture) restent calculés sur le relevé.
+    function analysisGroups(rows, level, productId, delivered = null) {
         const groups = new Map();
         for (const row of rows) {
             if (productId && row.product_id !== productId) continue;
             const {key, label} = analysisGroupKey(row, level);
-            if (!groups.has(key)) groups.set(key, {key, label, csbs: new Set(), ruptures: new Set(), stock: 0n, cmm: 0n, need: 0n, district: row.district});
+            if (!groups.has(key)) groups.set(key, {key, label, csbs: new Set(), ruptures: new Set(), stock: 0n, cmm: 0n, need: 0n, delivered: 0n, district: row.district});
             const group = groups.get(key);
             const stock = BigInt(row.stock_level ?? 0), cmm = BigInt(row.cmm ?? 0);
             group.csbs.add(row.csb_id);
             if (analysisStatus(stock, cmm) === 'rupture') group.ruptures.add(row.csb_id);
+            group.delivered += delivered?.get(analysisDeliveredKey(row)) || 0n;
             group.stock += stock;
             group.cmm += cmm;
             const target = cmm * BigInt(PLANNING_CMM_MONTHS) - stock;
@@ -7275,8 +7281,17 @@
             const rows = await api('/rest/v1/rpc/qbox_planning_assessment_history', {selected_port: port}, true);
             if (seq !== requestSequence || activeView !== 'stock-analysis' || port !== portSelect.value || sessionGeneration !== requestGeneration) return;
             const snapshots = analysisSnapshots(rows);
-            analysisState = {snapshots, level: analysisPrefs.level, product: analysisPrefs.product};
             const latest = snapshots.at(-1);
+            // Livré pendant la campagne du dernier relevé ; indisponible = pas de stock estimé (l'écran reste complet).
+            const delivered = new Map();
+            if (latest) {
+                try {
+                    const lines = await api('/rest/v1/rpc/qbox_planning_delivered', {selected_port: port, selected_planning: latest.planningId}, true);
+                    for (const line of lines || []) delivered.set(analysisDeliveredKey(line), BigInt(line.delivered ?? 0));
+                } catch { /* stock estimé non affiché */ }
+                if (seq !== requestSequence || activeView !== 'stock-analysis' || port !== portSelect.value || sessionGeneration !== requestGeneration) return;
+            }
+            analysisState = {snapshots, delivered, level: analysisPrefs.level, product: analysisPrefs.product};
             if (latest && !latest.rows.some(row => row.product_id === analysisState.product)) analysisState.product = latest.rows[0]?.product_id || '';
             renderStockAnalysis();
             status.textContent = `${snapshots.length} relevé(s) sur ${new Set(snapshots.map(snapshot => snapshot.planningId)).size} campagne(s) · Actualisé le ${localDateTime(new Date())} (heure de Madagascar).`;
@@ -7464,13 +7479,26 @@
         return planningCell('span', `${delta > 0 ? '▲ +' : '▼ −'}${formatMonths(Math.abs(delta))} mois`, `font-semibold ${delta > 0 ? 'text-emerald-700' : 'text-red-600'}`);
     }
 
+    // Stock estimé = relevé + livré depuis ; « — » si rien n'a été livré (le relevé fait foi).
+    function analysisEstimateCell(group) {
+        if (!group.delivered) return planningCell('td', '—', 'sa-num sa-muted');
+        const cell = planningCell('td', '', 'sa-num');
+        cell.append(planningCell('span', number(group.stock + group.delivered), 'sa-estimate'),
+            planningCell('span', `+${number(group.delivered)} livré(s)`, 'sa-delivered'));
+        return cell;
+    }
+
     function analysisDetailTable(groups, level, previous, ruptureCounts) {
         const table = planningCell('table', '', 'sa-table');
         const head = document.createElement('thead');
         const header = document.createElement('tr');
-        const columns = [ANALYSIS_LEVELS[level], level === 'csb' ? 'District' : 'CSB', 'État de stock', 'CMM', 'Mois de stock', 'Évolution',
+        const columns = [ANALYSIS_LEVELS[level], level === 'csb' ? 'District' : 'CSB', 'État de stock', 'Stock estimé', 'CMM', 'Mois de stock', 'Évolution',
             `Besoin (${PLANNING_CMM_MONTHS} × CMM − stock)`, 'Statut actuel'];
-        columns.forEach((text, index) => header.append(planningCell('th', text, [2, 3, 6].includes(index) ? 'sa-th sa-right' : 'sa-th')));
+        columns.forEach((text, index) => {
+            const th = planningCell('th', text, [2, 3, 4, 7].includes(index) ? 'sa-th sa-right' : 'sa-th');
+            if (index === 3) th.title = 'État de stock relevé + quantités livrées depuis (vols et expéditions clôturés de la campagne), sans déduire la consommation.';
+            header.append(th);
+        });
         head.append(header);
         const body = document.createElement('tbody');
         for (const group of groups) {
@@ -7487,7 +7515,7 @@
             const months = planningCell('td', '', 'sa-cell sa-months');
             months.append(planningCell('span', formatMonths(group.months), 'sa-months-value'), analysisGauge(group.months, group.status));
             row.append(name, planningCell('td', level === 'csb' ? (group.district || '—') : String(group.csbs.size), level === 'csb' ? 'sa-cell sa-muted' : 'sa-num'),
-                planningCell('td', number(group.stock), 'sa-num'), planningCell('td', number(group.cmm), 'sa-num'),
+                planningCell('td', number(group.stock), 'sa-num'), analysisEstimateCell(group), planningCell('td', number(group.cmm), 'sa-num'),
                 months, trend, planningCell('td', number(group.need), group.need > 0n ? 'sa-num sa-need' : 'sa-num'), status);
             body.append(row);
         }
@@ -7498,9 +7526,9 @@
     }
 
     // Matrice groupe × intrant (dernier relevé) : mois de stock colorés selon le statut.
-    function analysisMatrix(rows, level) {
+    function analysisMatrix(rows, level, delivered) {
         const products = [...new Map(rows.map(row => [row.product_id, row.product_name])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'fr'));
-        const byProduct = new Map(products.map(([id]) => [id, new Map(analysisGroups(rows, level, id).map(group => [group.key, group]))]));
+        const byProduct = new Map(products.map(([id]) => [id, new Map(analysisGroups(rows, level, id, delivered).map(group => [group.key, group]))]));
         const groups = [...new Map(rows.map(row => { const key = analysisGroupKey(row, level); return [key.key, key.label]; })).entries()]
             .sort((a, b) => a[1].localeCompare(b[1], 'fr'));
         const table = planningCell('table', '', 'planning-analysis-matrix sa-matrix');
@@ -7521,8 +7549,11 @@
                 if (group) {
                     const chip = planningCell('span', group.status === 'rupture' ? 'Rupture' : group.months === null ? 'CMM 0' : `${formatMonths(group.months)} m`,
                         `sa-chip sa-status-${group.status}`);
-                    chip.title = `${label} · ${ANALYSIS_STATUS[group.status].label} · stock ${number(group.stock)} / CMM ${number(group.cmm)}`;
+                    chip.title = `${label} · ${ANALYSIS_STATUS[group.status].label} · stock ${number(group.stock)} / CMM ${number(group.cmm)}`
+                        + (group.delivered ? ` · livré depuis : ${number(group.delivered)} (stock estimé ${number(group.stock + group.delivered)})` : '');
                     cell.append(chip);
+                    // Rupture au relevé mais livrée depuis : mention discrète, la rupture reste affichée.
+                    if (group.status === 'rupture' && group.delivered) cell.append(planningCell('span', `+${number(group.delivered)} livré(s)`, 'sa-delivered'));
                 }
                 row.append(cell);
             }
@@ -7535,7 +7566,7 @@
     }
 
     // Bandeau des ruptures du dernier relevé, tous intrants confondus, regroupées par district.
-    function analysisRuptureAlert(latest) {
+    function analysisRuptureAlert(latest, delivered) {
         const ruptures = latest.rows.filter(row => analysisStatus(BigInt(row.stock_level ?? 0), BigInt(row.cmm ?? 0)) === 'rupture');
         const box = planningCell('div', '', `planning-analysis-ruptures sa-alert ${ruptures.length ? 'sa-alert-danger' : 'sa-alert-ok'}`);
         const badge = planningCell('span', '', 'sa-alert-icon');
@@ -7543,29 +7574,63 @@
         icon.setAttribute('aria-hidden', 'true');
         badge.append(icon);
         const body = planningCell('div', '', 'sa-alert-body');
+        const givenOf = row => delivered?.get(analysisDeliveredKey(row)) || 0n;
+        const csbCount = new Set(ruptures.map(row => row.csb_id)).size;
+        const deliveredCount = ruptures.filter(row => givenOf(row) > 0n).length;
         body.append(planningCell('strong', ruptures.length
             ? `${ruptures.length} rupture(s) au dernier relevé (${latest.label})`
             : `Aucune rupture au dernier relevé (${latest.label})`, 'sa-alert-title'),
-            planningCell('span', ruptures.length ? 'Stock nul avec une consommation : à réapprovisionner en priorité.' : 'Tous les CSB évalués ont du stock pour leurs intrants consommés.', 'sa-alert-text'));
+            planningCell('span', ruptures.length
+                ? `Stock nul avec une consommation : à réapprovisionner en priorité · ${csbCount} CSB concerné(s)`
+                    + (deliveredCount ? ` · ${deliveredCount} déjà livrée(s) depuis le relevé` : '')
+                : 'Tous les CSB évalués ont du stock pour leurs intrants consommés.', 'sa-alert-text'));
         if (ruptures.length) {
+            // District → CSB → intrants en rupture : résumé compact toujours visible, détail replié.
             const districts = new Map();
             for (const row of ruptures) {
                 const district = row.district || NO_DISTRICT;
-                if (!districts.has(district)) districts.set(district, []);
-                districts.get(district).push(row);
+                if (!districts.has(district)) districts.set(district, new Map());
+                const csbs = districts.get(district);
+                if (!csbs.has(row.csb_id)) csbs.set(row.csb_id, {name: row.csb_name, rows: []});
+                csbs.get(row.csb_id).rows.push(row);
             }
+            const order = [...districts.keys()].sort((a, b) => a === NO_DISTRICT ? 1 : b === NO_DISTRICT ? -1 : a.localeCompare(b, 'fr'));
+            const summary = planningCell('div', '', 'sa-alert-summary');
+            for (const district of order) {
+                const count = [...districts.get(district).values()].reduce((sum, csb) => sum + csb.rows.length, 0);
+                const pill = planningCell('span', '', 'sa-alert-pill');
+                pill.append(planningCell('span', district, 'sa-alert-district'), planningCell('b', String(count), 'sa-alert-count'));
+                pill.title = `${district} : ${count} rupture(s) dans ${districts.get(district).size} CSB`;
+                summary.append(pill);
+            }
+            const details = planningCell('details', '', 'sa-alert-details');
+            details.open = Boolean(analysisState?.rupturesOpen);
+            details.addEventListener('toggle', () => { if (analysisState) analysisState.rupturesOpen = details.open; });
+            details.append(planningCell('summary', `Voir le détail par CSB (${ruptures.length} rupture(s))`, 'sa-alert-toggle'));
             const list = planningCell('div', '', 'sa-alert-groups');
-            for (const district of [...districts.keys()].sort((a, b) => a === NO_DISTRICT ? 1 : b === NO_DISTRICT ? -1 : a.localeCompare(b, 'fr'))) {
+            for (const district of order) {
                 const group = planningCell('div', '', 'sa-alert-group');
                 group.append(planningCell('span', district, 'sa-alert-district'));
-                for (const row of districts.get(district)) {
-                    const chip = analysisBadge('rupture', `${row.csb_name} · ${row.product_name}`);
-                    chip.title = `${district} · ${row.region || 'Région non renseignée'} · CMM ${number(row.cmm ?? 0)} ${row.unit || ''}`;
-                    group.append(chip);
+                const csbs = [...districts.get(district).values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+                for (const csb of csbs) {
+                    const line = planningCell('div', '', 'sa-alert-csb');
+                    line.append(planningCell('span', csb.name, 'sa-alert-csb-name'));
+                    const products = planningCell('span', '', 'sa-alert-products');
+                    for (const row of csb.rows.sort((a, b) => a.product_name.localeCompare(b.product_name, 'fr'))) {
+                        const given = givenOf(row);
+                        const chip = planningCell('span', row.product_name, `sa-alert-product${given ? ' is-delivered' : ''}`);
+                        chip.title = `${csb.name} · ${row.product_name} · CMM ${number(row.cmm ?? 0)} ${row.unit || ''}`
+                            + (given ? ` · +${number(given)} livré(s) depuis le relevé` : '');
+                        if (given) chip.append(planningCell('small', ` +${number(given)}`, 'sa-alert-given'));
+                        products.append(chip);
+                    }
+                    line.append(products);
+                    group.append(line);
                 }
                 list.append(group);
             }
-            body.append(list);
+            details.append(list);
+            body.append(summary, details);
         }
         box.append(badge, body);
         return box;
@@ -7630,7 +7695,7 @@
             analysisKpi(`Besoin ${PLANNING_CMM_MONTHS} mois`, number(totals.need), `${unit} à couvrir`, 'accent', 'ph-shopping-cart'));
         // Séries dans le temps
         const perSnapshot = state.snapshots.map(snapshot => new Map(analysisGroups(snapshot.rows, state.level, state.product).map(group => [group.key, group])));
-        const latestGroups = analysisGroups(latest.rows, state.level, state.product);
+        const latestGroups = analysisGroups(latest.rows, state.level, state.product, state.delivered);
         const labelsByKey = new Map(perSnapshot.flatMap(groups => [...groups.values()].map(group => [group.key, group.label])));
         const ordered = [...latestGroups.map(group => group.key), ...[...labelsByKey.keys()].filter(key => !latestGroups.some(group => group.key === key))];
         const shown = ordered.slice(0, ANALYSIS_MAX_LINES);
@@ -7663,13 +7728,13 @@
         for (const groups of perSnapshot) for (const group of groups.values()) if (group.status === 'rupture') ruptureCounts.set(group.key, (ruptureCounts.get(group.key) || 0) + 1);
         const detail = planningCell('div', '', 'sa-card sa-section');
         detail.append(planningCell('h4', `Situation au dernier relevé par ${levelLabel} · ${productName}`, 'sa-card-title'),
-            planningCell('p', `Du plus critique au mieux couvert. Jauge : repères à ${ANALYSIS_MIN_MONTHS} mois (minimum) et ${PLANNING_CMM_MONTHS} mois (cible). Évolution : écart avec le relevé précédent.`, 'sa-card-note'),
+            planningCell('p', `Du plus critique au mieux couvert. Jauge : repères à ${ANALYSIS_MIN_MONTHS} mois (minimum) et ${PLANNING_CMM_MONTHS} mois (cible). Évolution : écart avec le relevé précédent. Stock estimé : relevé + livré depuis (vols et expéditions clôturés), sans déduire la consommation ; statuts et ruptures restent ceux du relevé.`, 'sa-card-note'),
             analysisDetailTable(latestGroups, state.level, previous, ruptureCounts));
         const matrix = planningCell('div', '', 'sa-card sa-section');
         matrix.append(planningCell('h4', `Mois de stock par ${levelLabel} et par intrant · ${latest.label}`, 'sa-card-title'),
             planningCell('p', 'Chaque intrant est comparé à sa propre CMM : la matrice compare les intrants entre eux.', 'sa-card-note'),
-            analysisMatrix(latest.rows, state.level));
-        container.replaceChildren(analysisRuptureAlert(latest), controls, kpis, analysisDistribution(latestCsbs), chartsMessage, boxes.months.box, lower, detail, matrix);
+            analysisMatrix(latest.rows, state.level, state.delivered));
+        container.replaceChildren(analysisRuptureAlert(latest, state.delivered), controls, kpis, analysisDistribution(latestCsbs), chartsMessage, boxes.months.box, lower, detail, matrix);
         // Graphiques créés une fois les canevas dans la page, pour que Chart.js puisse les dimensionner.
         if (!renderAnalysisCharts({snapshots: state.snapshots, series, totals: totalsSeries, statusSeries, maxMonths}, boxes)) {
             for (const box of [boxes.months.box, lower]) box.hidden = true;
