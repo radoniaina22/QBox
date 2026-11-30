@@ -37,7 +37,7 @@
     <link rel="stylesheet" href="stock-history.css?v=9af34fe94c">
     <link rel="stylesheet" href="technical-stats.css?v=57604aa495">
     <!-- Tailwind compilé (npm run build:assets), chargé en dernier comme l'ancien CDN -->
-    <link rel="stylesheet" href="tailwind.css?v=887d5869a6">
+    <link rel="stylesheet" href="tailwind.css?v=4edb43be84">
     <script src="theme-toggle.js?v=f439f0b4ec"></script>
     <script src="app-bootstrap.js?v=85d7a116e6"></script>
 </head>
@@ -866,6 +866,7 @@
                             </div>
                         </div>
                         <p id="postgres-stocks-status" class="px-5 py-2 text-xs text-slate-600 postgres-hidden" role="status"></p>
+                        <div id="stocks-summary" class="no-print hidden px-5 py-3 flex flex-wrap gap-2 border-b border-slate-100" aria-label="Synthèse des lots"></div>
                         <div class="overflow-x-auto">
                             <table class="w-full text-left border-collapse">
                                 <thead>
@@ -902,7 +903,8 @@
                         </div>
                         <p id="postgres-salama-status" class="px-5 py-2 text-xs text-slate-600 postgres-hidden" role="status"></p>
                         <!-- Mobile : une carte par bon SALAMA (le tableau reste affiché à partir de 640 px) -->
-                        <div id="salama-cards" class="sm:hidden divide-y divide-slate-100"></div>
+                        <div id="salama-summary" class="no-print hidden px-5 py-3 flex flex-wrap gap-2 border-b border-slate-100" aria-label="Synthèse des réceptions"></div>
+                        <div id="salama-cards" class="sm:hidden divide-y divide-slate-200"></div>
                         <div class="overflow-x-auto max-sm:hidden">
                             <table class="w-full text-left border-collapse">
                                 <thead>
@@ -911,6 +913,7 @@
                                         <th class="py-3 px-4 font-semibold">Date d'Entrée</th>
                                         <th class="py-3 px-4 font-semibold">Intrant Réceptionné</th>
                                         <th class="py-3 px-4 font-semibold">N° de Lot (Traçabilité)</th>
+                                        <th class="py-3 px-4 font-semibold">Péremption</th>
                                         <th class="py-3 px-4 font-semibold text-right">Quantité</th>
                                         <th class="py-3 px-4 font-semibold text-center">Statut</th>
                                     </tr>
@@ -2182,6 +2185,6 @@
     <script src="dashboard-notice.js?v=1bdc6e1598"></script>
     <script src="layout-nav.js?v=40b93e2a36"></script>
     <script src="motion.js?v=7bd162fd50"></script>
-    <script src="app-entry.js?v=7e1567c4ea"></script>
+    <script src="app-entry.js?v=56f71771fe"></script>
 </body>
 </html>

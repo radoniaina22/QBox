@@ -242,7 +242,10 @@
         for (const id of nativeViewIds) $(`view-${id}`).classList.add('hidden');
         $('stocks-table-body').replaceChildren();
         $('salama-table-body').replaceChildren();
+        $('salama-cards').replaceChildren();
         stockRows = [];
+        renderStocksSummary();
+        renderReceiptsSummary([]);
         catalogRows = [];
         productOpen = false;
         productEditing = null;
@@ -493,21 +496,118 @@
         return row;
     }
 
+    // --- Écran Stocks et lots : badges colorés (catégorie, lot, péremption, disponibilité) et bandeau de synthèse ---
+    const STOCK_BADGE = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold whitespace-nowrap';
+    const STOCK_CATEGORY_TONES = ['bg-sky-50 text-sky-700 border-sky-200', 'bg-violet-50 text-violet-700 border-violet-200',
+        'bg-teal-50 text-teal-700 border-teal-200', 'bg-pink-50 text-pink-700 border-pink-200',
+        'bg-indigo-50 text-indigo-700 border-indigo-200', 'bg-lime-50 text-lime-700 border-lime-200',
+        'bg-cyan-50 text-cyan-700 border-cyan-200', 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200'];
+    const STOCK_TONES = {
+        expired: 'bg-rose-50 text-rose-700 border-rose-200',
+        soon: 'bg-orange-50 text-orange-700 border-orange-200',
+        watch: 'bg-amber-50 text-amber-700 border-amber-200',
+        ok: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        unknown: 'bg-slate-50 text-slate-500 border-slate-200',
+        flight: 'bg-violet-50 text-violet-700 border-violet-200',
+        lot: 'bg-amber-50 text-amber-900 border-amber-200 font-mono'
+    };
+
+    function stockBadge(text, tone, icon = '') {
+        const badge = document.createElement('span');
+        badge.className = `${STOCK_BADGE} ${tone}`;
+        if (icon) {
+            const glyph = document.createElement('i');
+            glyph.className = `ph ${icon}`;
+            glyph.setAttribute('aria-hidden', 'true');
+            badge.append(glyph);
+        }
+        const label = document.createElement('span');
+        label.textContent = text;
+        badge.append(label);
+        return badge;
+    }
+
+    // Même catégorie = même couleur, d'un chargement à l'autre.
+    function stockCategoryTone(category) {
+        let hash = 0;
+        for (const char of String(category || '')) hash = (hash * 31 + char.codePointAt(0)) % 9973;
+        return STOCK_CATEGORY_TONES[hash % STOCK_CATEGORY_TONES.length];
+    }
+
+    // Péremption (date de Madagascar) : périmé, moins de 3 mois (comme le tableau de bord), 3 à 6 mois, plus tard.
+    function stockExpiry(expiry) {
+        if (!expiry) return { key: 'unknown', text: 'Non renseignée', icon: 'ph-question' };
+        const today = madagascarDate();
+        const days = Math.round((Date.parse(expiry) - Date.parse(today)) / 86400000);
+        const date = new Date(`${expiry}T00:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' });
+        if (days < 0) return { key: 'expired', text: `${date} · périmé`, icon: 'ph-warning-octagon' };
+        if (expiry <= madagascarDate(3)) return { key: 'soon', text: `${date} · ${days ? `dans ${days} j` : 'aujourd’hui'}`, icon: 'ph-hourglass-medium' };
+        if (expiry <= madagascarDate(6)) return { key: 'watch', text: date, icon: 'ph-clock' };
+        return { key: 'ok', text: date, icon: 'ph-calendar-check' };
+    }
+
+    function stockCell(row, ...content) {
+        const cell = document.createElement('td');
+        cell.className = 'py-3 px-4 text-slate-700';
+        cell.append(...content);
+        row.append(cell);
+        return cell;
+    }
+
+    function renderStocksSummary() {
+        const summary = $('stocks-summary');
+        summary.replaceChildren();
+        summary.classList.toggle('hidden', !stockRows.length);
+        if (!stockRows.length) return;
+        const count = key => stockRows.filter(row => stockExpiry(row.expiry_date).key === key).length;
+        const products = new Set(stockRows.map(row => row.product_id)).size;
+        const inFlight = stockRows.reduce((total, row) => total + Number(row.reserved || 0), 0);
+        const [expired, soon, watch] = ['expired', 'soon', 'watch'].map(count);
+        summary.append(
+            stockBadge(`${products} intrant${products > 1 ? 's' : ''} · ${stockRows.length} lot${stockRows.length > 1 ? 's' : ''}`, 'bg-slate-50 text-slate-700 border-slate-200', 'ph-package'),
+            stockBadge(expired ? `${expired} lot${expired > 1 ? 's' : ''} périmé${expired > 1 ? 's' : ''}` : 'Aucun lot périmé',
+                expired ? STOCK_TONES.expired : STOCK_TONES.ok, expired ? 'ph-warning-octagon' : 'ph-check-circle'));
+        if (soon) summary.append(stockBadge(`${soon} à moins de 3 mois`, STOCK_TONES.soon, 'ph-hourglass-medium'));
+        if (watch) summary.append(stockBadge(`${watch} entre 3 et 6 mois`, STOCK_TONES.watch, 'ph-clock'));
+        if (inFlight) summary.append(stockBadge(`${number(inFlight)} unité${inFlight > 1 ? 's' : ''} en vol`, STOCK_TONES.flight, 'ph-airplane-tilt'));
+    }
+
     function renderStocks() {
         const body = $('stocks-table-body');
         body.replaceChildren();
+        renderStocksSummary();
         const query = $('stock-search').value.trim().toLocaleLowerCase('fr-FR');
         const rows = stockRows.filter(row => [row.name, row.lot, row.category, row.code]
             .some(value => String(value || '').toLocaleLowerCase('fr-FR').includes(query)));
         for (const row of rows) {
-            const tr = tableRow([row.code || '—', row.name, row.category, row.lot, row.expiry_date || 'Non renseignée',
-                `${number(row.quantity)} · ${row.unit}`, `${number(row.reserved)} réservé · ${number(row.available)} disponible`]);
-            tr.children[0].className += ' font-mono font-bold';
-            tr.children[1].className += ' font-bold text-slate-900';
-            tr.children[3].className += ' font-mono';
-            tr.children[4].className += ' font-mono';
-            tr.children[5].className += ' text-right font-mono font-bold text-slate-900';
-            tr.children[6].className += ' text-center';
+            const expiry = stockExpiry(row.expiry_date);
+            const tr = document.createElement('tr');
+            tr.className = 'hover:bg-slate-50 transition-colors';
+            const code = stockCell(tr);
+            code.textContent = row.code || '—';
+            code.className += ' font-mono font-bold text-slate-500';
+            const name = stockCell(tr);
+            name.textContent = row.name;
+            name.className += ' font-bold text-slate-900';
+            stockCell(tr, stockBadge(row.category || '—', stockCategoryTone(row.category), 'ph-tag'));
+            stockCell(tr, stockBadge(row.lot, STOCK_TONES.lot, 'ph-barcode'));
+            stockCell(tr, stockBadge(expiry.text, STOCK_TONES[expiry.key], expiry.icon));
+            const amount = document.createElement('span');
+            amount.className = 'font-mono font-bold text-slate-900 text-sm';
+            amount.textContent = number(row.quantity);
+            const unit = document.createElement('span');
+            unit.className = 'ml-1 text-[11px] font-semibold text-slate-500';
+            unit.textContent = row.unit;
+            stockCell(tr, amount, unit).className += ' text-right whitespace-nowrap';
+            const state = stockCell(tr);
+            state.className += ' text-center';
+            const badges = document.createElement('div');
+            badges.className = 'flex flex-wrap justify-center gap-1';
+            const available = Number(row.available || 0), reserved = Number(row.reserved || 0);
+            if (available > 0) badges.append(stockBadge(`${number(row.available)} disponible`, STOCK_TONES.ok, 'ph-check-circle'));
+            else badges.append(stockBadge(Number(row.quantity || 0) > 0 ? '0 disponible' : 'Épuisé', STOCK_TONES.expired, 'ph-prohibit'));
+            if (reserved > 0) badges.append(stockBadge(`${number(row.reserved)} en vol`, STOCK_TONES.flight, 'ph-airplane-tilt'));
+            state.append(badges);
             body.append(tr);
         }
         if (!rows.length) body.append(emptyTableRow('Aucun stock correspondant.', 7));
@@ -4134,7 +4234,7 @@
     const DS_SOURCES = [
         { key: 'drone', label: 'Vols drone', icon: 'ph-drone' },
         { key: 'road', label: 'Expéditions terrestres', icon: 'ph-truck' },
-        { key: 'legacy', label: 'Avant Q.box (Excel)', icon: 'ph-file-xls' }
+        { key: 'legacy', label: 'Avant Q.box web', icon: 'ph-file-xls' }
     ];
     const DS_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
     const DS_MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -7886,7 +7986,10 @@
         const cards = view === 'salama' ? $('salama-cards') : null;
         body.replaceChildren();
         cards?.replaceChildren();
-        if (view === 'stocks') stockRows = [];
+        if (view === 'stocks') {
+            stockRows = [];
+            renderStocksSummary();
+        } else renderReceiptsSummary([]);
         notice.textContent = port ? 'Chargement…' : 'Aucun port disponible.';
         if (!port) return;
         try {
@@ -7900,36 +8003,39 @@
                 stockRows = data[0].map(row => ({ ...row, code: products.get(row.product_id) }));
                 renderStocks();
             } else {
-                for (const receipt of data[0]) {
-                    cards?.append(receiptCard(receipt));
-                    const group = document.createElement('tr');
-                    group.className = 'bg-slate-100';
-                    const header = document.createElement('th');
-                    header.colSpan = 6;
-                    header.scope = 'rowgroup';
-                    header.className = 'py-3 px-4 text-left text-xs text-slate-800';
-                    const reference = document.createElement('span');
-                    reference.className = 'font-mono font-bold';
-                    reference.textContent = receipt.reference;
-                    const count = document.createElement('span');
-                    count.className = 'ml-2 font-normal text-slate-500';
-                    count.textContent = `(${receipt.items.length} ligne(s) de réception)`;
-                    header.append(reference, count);
-                    group.append(header);
-                    body.append(group);
-                    for (const item of receipt.items) {
-                        const row = tableRow([receipt.reference, localDateTime(receipt.received_at), item.name,
-                            item.lot, number(item.quantity), 'Réception enregistrée']);
-                        row.children[0].className += ' font-mono';
-                        row.children[2].className += ' font-bold text-slate-900';
-                        row.children[3].className += ' font-mono font-bold text-amber-900';
-                        row.children[4].className += ' text-right font-mono font-bold';
-                        row.children[5].className += ' text-center text-emerald-700 font-bold';
+                renderReceiptsSummary(data[0]);
+                data[0].forEach((receipt, index) => {
+                    const tone = RECEIPT_TONES[index % RECEIPT_TONES.length];
+                    cards?.append(receiptCard(receipt, tone));
+                    body.append(receiptGroupRow(receipt, tone));
+                    receipt.items.forEach((item, position) => {
+                        const row = document.createElement('tr');
+                        row.className = 'hover:bg-slate-50 transition-colors';
+                        const reference = stockCell(row, stockBadge(receipt.reference, `${tone.badge} font-mono`, 'ph-receipt'));
+                        reference.className += ` border-l-4 ${tone.accent}`;
+                        const date = stockCell(row);
+                        date.textContent = localDateTime(receipt.received_at);
+                        date.className += ' text-[11px] text-slate-500 whitespace-nowrap';
+                        const name = stockCell(row);
+                        const rank = document.createElement('span');
+                        rank.className = 'inline-flex items-center justify-center w-5 h-5 mr-2 rounded-full bg-slate-100 text-[10px] font-bold text-slate-500';
+                        rank.textContent = String(position + 1);
+                        const label = document.createElement('span');
+                        label.className = 'font-bold text-slate-900';
+                        label.textContent = item.name;
+                        name.append(rank, label);
+                        stockCell(row, stockBadge(item.lot, STOCK_TONES.lot, 'ph-barcode'));
+                        const expiry = stockExpiry(item.expiry_date);
+                        stockCell(row, stockBadge(expiry.text, STOCK_TONES[expiry.key], expiry.icon));
+                        const quantity = stockCell(row);
+                        quantity.textContent = number(item.quantity);
+                        quantity.className += ' text-right font-mono font-bold text-sm text-slate-900';
+                        stockCell(row, stockBadge('Reçu', STOCK_TONES.ok, 'ph-check-circle')).className += ' text-center';
                         body.append(row);
-                    }
-                }
+                    });
+                });
                 if (!data[0].length) {
-                    body.append(emptyTableRow('Aucune réception enregistrée.', 6));
+                    body.append(emptyTableRow('Aucune réception enregistrée.', 7));
                     const empty = document.createElement('p');
                     empty.className = 'px-4 py-6 text-center text-xs text-slate-500';
                     empty.textContent = 'Aucune réception enregistrée.';
@@ -7945,43 +8051,105 @@
         }
     }
 
-    // Historique sur mobile : une carte par bon SALAMA, une ligne par intrant reçu.
-    function receiptCard(receipt) {
-        const card = document.createElement('article');
-        card.className = 'px-4 py-3 space-y-2';
-        const head = document.createElement('div');
-        head.className = 'flex items-baseline justify-between gap-3';
+    // --- Historique des réceptions : un bandeau coloré par N° de bordereau, la même couleur en bordure de ses lignes ---
+    const RECEIPT_TONES = [
+        { band: 'bg-amber-50', accent: 'border-amber-300', badge: 'bg-amber-100 text-amber-800 border-amber-300', icon: 'bg-amber-400 text-slate-950' },
+        { band: 'bg-sky-50', accent: 'border-sky-300', badge: 'bg-sky-100 text-sky-800 border-sky-300', icon: 'bg-sky-500 text-white' },
+        { band: 'bg-violet-50', accent: 'border-violet-300', badge: 'bg-violet-100 text-violet-800 border-violet-300', icon: 'bg-violet-500 text-white' },
+        { band: 'bg-teal-50', accent: 'border-teal-300', badge: 'bg-teal-100 text-teal-800 border-teal-300', icon: 'bg-teal-500 text-white' }
+    ];
+
+    function receiptTotal(receipt) {
+        return receipt.items.reduce((total, item) => total + Number(item.quantity || 0), 0);
+    }
+
+    function receiptPlural(count, word) {
+        return `${number(count)} ${word}${count > 1 ? 's' : ''}`;
+    }
+
+    // En-tête d'un bordereau : icône, N° de bordereau, date, nombre d'intrants et quantité totale reçue.
+    function receiptHeading(receipt, tone) {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-wrap items-center gap-x-3 gap-y-2';
+        const icon = document.createElement('span');
+        icon.className = `inline-flex items-center justify-center w-8 h-8 rounded-xl shrink-0 ${tone.icon}`;
+        const glyph = document.createElement('i');
+        glyph.className = 'ph ph-receipt text-base';
+        glyph.setAttribute('aria-hidden', 'true');
+        icon.append(glyph);
+        const title = document.createElement('div');
+        title.className = 'min-w-0';
+        const kicker = document.createElement('p');
+        kicker.className = 'text-[10px] font-bold uppercase tracking-wider text-slate-500';
+        kicker.textContent = 'Bordereau SALAMA';
         const reference = document.createElement('p');
-        reference.className = 'font-mono font-bold text-sm text-slate-900 break-all';
+        reference.className = 'font-mono font-extrabold text-sm text-slate-900 break-all';
         reference.textContent = receipt.reference;
-        const date = document.createElement('p');
-        date.className = 'shrink-0 text-[11px] text-slate-500';
-        date.textContent = localDateTime(receipt.received_at);
-        head.append(reference, date);
+        title.append(kicker, reference);
+        const chips = document.createElement('div');
+        chips.className = 'flex flex-wrap items-center gap-1.5 sm:ml-auto';
+        chips.append(
+            stockBadge(localDateTime(receipt.received_at), 'bg-white text-slate-600 border-slate-200', 'ph-calendar-blank'),
+            stockBadge(`${receiptPlural(new Set(receipt.items.map(item => item.name)).size, 'intrant')} · ${receiptPlural(receipt.items.length, 'ligne')}`, tone.badge, 'ph-list-numbers'),
+            stockBadge(`${receiptPlural(receiptTotal(receipt), 'unité')} reçue${receiptTotal(receipt) > 1 ? 's' : ''}`, STOCK_TONES.ok, 'ph-package'));
+        wrap.append(icon, title, chips);
+        return wrap;
+    }
+
+    function receiptGroupRow(receipt, tone) {
+        const group = document.createElement('tr');
+        group.className = `${tone.band} border-t-2 border-slate-200`;
+        const header = document.createElement('th');
+        header.colSpan = 7;
+        header.scope = 'rowgroup';
+        header.className = `py-3 px-4 text-left text-xs font-normal border-l-4 ${tone.accent}`;
+        header.append(receiptHeading(receipt, tone));
+        group.append(header);
+        return group;
+    }
+
+    function renderReceiptsSummary(receipts) {
+        const summary = $('salama-summary');
+        summary.replaceChildren();
+        summary.classList.toggle('hidden', !receipts.length);
+        if (!receipts.length) return;
+        const lines = receipts.reduce((total, receipt) => total + receipt.items.length, 0);
+        const units = receipts.reduce((total, receipt) => total + receiptTotal(receipt), 0);
+        summary.append(
+            stockBadge(receiptPlural(receipts.length, 'bordereau').replace(/bordereaus$/, 'bordereaux'), 'bg-amber-50 text-amber-800 border-amber-200', 'ph-receipt'),
+            stockBadge(receiptPlural(lines, 'ligne'), 'bg-slate-50 text-slate-700 border-slate-200', 'ph-list-numbers'),
+            stockBadge(`${receiptPlural(units, 'unité')} reçue${units > 1 ? 's' : ''}`, STOCK_TONES.ok, 'ph-package'));
+    }
+
+    // Historique sur mobile : une carte par bordereau SALAMA, une ligne par intrant reçu.
+    function receiptCard(receipt, tone = RECEIPT_TONES[0]) {
+        const card = document.createElement('article');
+        card.className = `border-l-4 ${tone.accent}`;
+        const head = document.createElement('div');
+        head.className = `px-4 py-3 ${tone.band}`;
+        head.append(receiptHeading(receipt, tone));
         const list = document.createElement('ul');
-        list.className = 'space-y-1.5';
+        list.className = 'px-4 py-2 divide-y divide-slate-100';
         for (const item of receipt.items) {
             const line = document.createElement('li');
-            line.className = 'flex items-start justify-between gap-3 text-xs';
+            line.className = 'flex items-start justify-between gap-3 py-2 text-xs';
             const label = document.createElement('div');
-            label.className = 'min-w-0';
+            label.className = 'min-w-0 space-y-1';
             const name = document.createElement('p');
             name.className = 'font-bold text-slate-900';
             name.textContent = item.name;
-            const lot = document.createElement('p');
-            lot.className = 'font-mono text-[11px] font-bold text-amber-900';
-            lot.textContent = `Lot ${item.lot}`;
-            label.append(name, lot);
+            const tags = document.createElement('div');
+            tags.className = 'flex flex-wrap gap-1';
+            const expiry = stockExpiry(item.expiry_date);
+            tags.append(stockBadge(`Lot ${item.lot}`, STOCK_TONES.lot, 'ph-barcode'), stockBadge(expiry.text, STOCK_TONES[expiry.key], expiry.icon));
+            label.append(name, tags);
             const quantity = document.createElement('span');
-            quantity.className = 'shrink-0 font-mono font-bold text-slate-900';
+            quantity.className = 'shrink-0 font-mono font-bold text-sm text-slate-900';
             quantity.textContent = number(item.quantity);
             line.append(label, quantity);
             list.append(line);
         }
-        const status = document.createElement('p');
-        status.className = 'text-[11px] font-bold text-emerald-700';
-        status.textContent = `Réception enregistrée · ${receipt.items.length} ligne(s)`;
-        card.append(head, list, status);
+        card.append(head, list);
         return card;
     }
 
@@ -10240,8 +10408,8 @@
         $('transfer-add').addEventListener('click', addTransferItem);
         $('transfer-destination').addEventListener('change', transferDestinationChanged);
         $('dashboard-storage-link').addEventListener('click', () => selectView('transfers'));
-        setText('auth-network-status', 'Test local PostgreSQL');
-        setText('auth-version', 'TEST LOCAL');
+        setText('auth-network-status', 'Version web');
+        setText('auth-version', '© 2026 Radoniaina Ratovondriaka');
         setText('dashboard-live-label', 'Instantané');
         setText('dashboard-fefo-label', 'Lots datés par péremption');
         $('login-username').value = '';
