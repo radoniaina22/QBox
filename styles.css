@@ -535,9 +535,7 @@ body {
         #stats-print-content .fr-state { display: inline-block; padding: 1px 6px; border-radius: 999px; background: #dcfce7; color: #166534; font-weight: 700; white-space: nowrap; }
         #stats-print-content .fr-state-cancelled { background: #fee2e2; color: #991b1b; }
         #stats-print-content tr.fr-cancelled td { color: #94a3b8; }
-        #stats-print-content tr.fr-cancelled td:nth-child(7) { text-decoration: line-through; }
-        #stats-print-content .stock-print-signature { white-space: pre-line; }
-        @media (max-width: 640px) { #stats-print-content .fr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        #stats-print-content tr.fr-cancelled td:nth-child(7) { text-decoration: line-through; }        @media (max-width: 640px) { #stats-print-content .fr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         #stock-history-print-content > p { margin: 5px 0; color: #475569; }
         .report-header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #0f172a; padding-bottom: 12px; }
         .report-logo { width: 110px; height: 48px; object-fit: contain; }

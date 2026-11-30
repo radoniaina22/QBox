@@ -4449,12 +4449,6 @@
             return cells;
         });
         report.append(flightReportTable(['N°', 'Date', 'Départ', 'BL', 'CSB', 'District', 'Intrants (lot)', 'Unités', 'Statut'], journal, [0, 7], 'fr-journal'));
-
-        // Visas.
-        const signatures = dsElement('div', 'stock-print-signatures');
-        for (const role of ['Établi par (pilote)', 'Vérifié par (chef de site)', 'Visa logistique / UNFPA'])
-            signatures.append(dsElement('div', 'stock-print-signature', `${role}\nNom, date et signature :`));
-        report.append(signatures);
     }
     // ---------- Statistiques de livraison (écran Statistiques) et sorties d'avant Q.box (écran Historique) — style : delivery-stats.css ----------
     // Données : qbox_delivery_statistics (vols et expéditions clôturés + sorties historiques importées) et
