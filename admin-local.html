@@ -17,7 +17,7 @@
     <script defer src="auth-policy.js?v=cd7c4a299b"></script>
     <script defer src="dashboard-report-postgres.js?v=d70c688518"></script>
     <script defer src="inventory-report-postgres.js?v=5d7ae28a79"></script>
-    <script defer src="admin-local.js?v=75acfae70e"></script>
+    <script defer src="admin-local.js?v=b6b830f78f"></script>
 </head>
 <body class="signup-page">
     <main>
@@ -97,7 +97,7 @@
                     <label>Nom du CSB <input name="name" required maxlength="150"></label>
                     <label>Région <select name="region" required></select></label>
                     <label>District <select name="district" required></select></label>
-                    <label>Distance en km <input name="distance" type="number" min="0" max="99999999.99" step="0.01" required></label>
+                    <label>Distance en km (facultatif) <input name="distance" type="number" min="0" max="99999999.99" step="0.01"></label>
                     <label>Chef CSB <input name="chief" maxlength="150"></label>
                     <label>Numéros de téléphone (un par ligne) <textarea name="phones" rows="3"></textarea></label>
                     <div class="actions"><button type="submit">Enregistrer le CSB</button><button type="button" id="csb-cancel">Annuler</button></div>

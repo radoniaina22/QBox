@@ -110,7 +110,7 @@
             row: p => [p.code, p.name, p.category, p.unit, number(p.min_threshold)] },
         csb: { title: 'Réseau des CSB', rpc: 'qbox_list_csbs', port: true,
             columns: ['Code', 'CSB', 'Région', 'District', 'Distance (km)', 'Chef', 'Téléphones'],
-            row: c => [c.code, c.name, c.region, c.district, String(c.distance_km), c.chief || 'Non renseigné', c.phones.join(', ') || 'Non renseignés'] },
+            row: c => [c.code, c.name, c.region, c.district, c.distance_km == null ? '' : String(c.distance_km), c.chief || 'Non renseigné', c.phones.join(', ') || 'Non renseignés'] },
         ports: { title: 'Gestion des magasins', rpc: 'qbox_list_ports', port: false,
             columns: ['Code', 'Nom', 'Région'],
             row: p => [p.code, p.name, p.region] },
@@ -822,7 +822,7 @@
             if (seq !== requestSequence || activeView !== 'csb' || port !== portSelect.value || sessionGeneration !== requestGeneration) return;
             for (const csb of csbs) {
                 const row = tableRow([csb.code, csb.name, csb.region, csb.district, csb.chief || 'Non renseigné',
-                    csb.phones.join(', ') || 'Non renseignés', `${csb.distance_km} km`]);
+                    csb.phones.join(', ') || 'Non renseignés', csb.distance_km == null ? 'Non renseignée' : `${csb.distance_km} km`]);
                 row.children[0].className += ' font-mono font-bold';
                 row.children[1].className += ' font-bold text-slate-900';
                 row.children[6].className += ' text-right font-mono font-bold';
@@ -915,11 +915,11 @@
         if (!csbOpen || csbSaving || !hasRole(['admin', 'pilot', 'logistics'])) return;
         const formStatus = $('postgres-csb-form-status');
         const distanceText = $('csb-dist').value.trim();
-        const distance = Number(distanceText);
+        const distance = distanceText ? Number(distanceText) : null;
         const name = $('csb-name').value.trim();
-        if (csbPort !== portSelect.value || !name || !distanceText || !Number.isFinite(distance) || distance < 0 ||
+        if (csbPort !== portSelect.value || !name || (distance !== null && (!Number.isFinite(distance) || distance < 0)) ||
             !$('csb-region').value || !$('csb-district').value) {
-            formStatus.textContent = 'Vérifiez le port, le nom, la région, le district et la distance.';
+            formStatus.textContent = 'Vérifiez le port, le nom, la région, le district et la distance (positive, ou laissée vide).';
             return;
         }
         const requestGeneration = sessionGeneration;

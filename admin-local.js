@@ -503,7 +503,7 @@ async function refreshCsbs() {
         const card = document.createElement('article');
         card.className = 'user';
         const info = document.createElement('p');
-        info.textContent = `${csb.code} · ${csb.name} · ${csb.region} / ${csb.district} · ${csb.distance_km} km`;
+        info.textContent = `${csb.code} · ${csb.name} · ${csb.region} / ${csb.district} · ${csb.distance_km == null ? 'distance non renseignée' : `${csb.distance_km} km`}`;
         const contact = document.createElement('p');
         contact.textContent = `Chef : ${csb.chief || 'Non renseigné'} · Téléphones : ${(csb.phones || []).join(', ') || 'Non renseignés'}`;
         const edit = document.createElement('button');
@@ -618,7 +618,7 @@ $('reference-csb-form').addEventListener('submit', async event => {
         await request('/rest/v1/rpc/qbox_save_csb', {
             csb_id: editingCsb, selected_port: $('reference-port').value,
             csb_name: form.elements.name.value.trim(), csb_region: form.elements.region.value,
-            csb_district: form.elements.district.value, csb_distance: Number(form.elements.distance.value),
+            csb_district: form.elements.district.value, csb_distance: form.elements.distance.value.trim() ? Number(form.elements.distance.value) : null,
             csb_chief: form.elements.chief.value.trim(),
             csb_phones: form.elements.phones.value.split(/\r?\n/).map(phone => phone.trim()).filter(Boolean)
         }, true);
