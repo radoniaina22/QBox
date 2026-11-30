@@ -27,13 +27,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=e0235c172a">
+    <link rel="stylesheet" href="styles.css?v=61d0193e96">
     <link rel="stylesheet" href="modern-theme.css?v=d950f60083">
     <link rel="stylesheet" href="dark-theme.css?v=5c6c497a0a">
     <link rel="stylesheet" href="motion.css?v=1251c2b346">
     <link rel="stylesheet" href="national-view.css?v=12016aaa5e">
     <link rel="stylesheet" href="logistics-report.css?v=2e0cfd87ed">
-    <link rel="stylesheet" href="delivery-stats.css?v=03f3a2601f">
+    <link rel="stylesheet" href="delivery-stats.css?v=dcdd92226f">
     <link rel="stylesheet" href="stock-history.css?v=9af34fe94c">
     <link rel="stylesheet" href="technical-stats.css?v=57604aa495">
     <!-- Tailwind compilé (npm run build:assets), chargé en dernier comme l'ancien CDN -->
@@ -1097,6 +1097,12 @@
                             <div class="ds-panel-title"><i class="ph ph-seal-check" aria-hidden="true"></i>
                                 <div><h4 id="history-closed-title"><button id="history-closed-toggle" type="button" class="qb-collapse-toggle" aria-expanded="false" aria-controls="history-closed-panel"><i class="ph ph-caret-right" aria-hidden="true"></i>Historique des livraisons clôturées<span id="history-closed-count" class="qb-collapse-count"></span></button></h4>
                                     <p>Missions terminées, intrants largués et réimpression des BL · filtrez par période et par district.</p></div></div>
+                            <!-- Rapport mensuel des vols pour les pilotes (05-rapport-mensuel-vols.js) -->
+                            <div class="hc-report" role="group" aria-label="Rapport mensuel des vols">
+                                <label class="hc-report-month"><i class="ph ph-calendar-blank" aria-hidden="true"></i><span class="sr-only">Mois du rapport</span><input id="flight-report-month" type="month"></label>
+                                <button id="flight-report-open" type="button" class="ds-button ds-button-primary"><i class="ph ph-file-text" aria-hidden="true"></i>Rapport mensuel</button>
+                                <span id="flight-report-status" class="hc-report-status" role="status" aria-live="polite"></span>
+                            </div>
                             <button id="delete-missing-csb-history" type="button" class="hidden px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold">
                                 Supprimer les clôtures sans CSB
                             </button>
@@ -2185,6 +2191,6 @@
     <script src="dashboard-notice.js?v=1bdc6e1598"></script>
     <script src="layout-nav.js?v=40b93e2a36"></script>
     <script src="motion.js?v=7bd162fd50"></script>
-    <script src="app-entry.js?v=56f71771fe"></script>
+    <script src="app-entry.js?v=da0719aa15"></script>
 </body>
 </html>

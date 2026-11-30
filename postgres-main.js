@@ -4227,6 +4227,235 @@
         }
     }
 
+    // ---------- Rapport mensuel des vols (destiné aux pilotes) ----------
+    // Bouton dans l'en-tête du registre des clôtures (écran Historique). Source : qbox_list_closed_flights
+    // sur le mois choisi, pour tout le site (toutes les pages, sans filtre district). Vols annulés listés à part.
+    // Aperçu et impression : fenêtre commune stats-print-* (05-couples-annee-protection.js) ; styles fr-* dans styles.css.
+    const FLIGHT_REPORT_PAGE = 200;
+    let flightReportLoading = false;
+
+    // Les 7 premiers jours du mois, le rapport du mois écoulé est proposé par défaut.
+    function flightReportDefaultMonth() {
+        const today = dsToday();
+        const [year, month, day] = today.split('-').map(Number);
+        if (day > 7) return today.slice(0, 7);
+        return new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
+    }
+
+    function setupFlightReportMonth() {
+        const input = $('flight-report-month');
+        input.max = dsToday().slice(0, 7);
+        if (!input.value) input.value = flightReportDefaultMonth();
+    }
+
+    function flightReportRange(month) {
+        const [year, index] = month.split('-').map(Number);
+        const days = new Date(Date.UTC(year, index, 0)).getUTCDate();
+        return { year, index, days, from: `${month}-01`, to: `${month}-${String(days).padStart(2, '0')}` };
+    }
+
+    function flightReportDay(flight) {
+        return String(flight.day || flight.closed_date || String(flight.departed_at || '').slice(0, 10)).slice(0, 10);
+    }
+
+    function flightReportTime(value) {
+        if (!value) return '—';
+        return new Date(value).toLocaleTimeString('fr-FR', { timeZone: 'Indian/Antananarivo', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function flightReportUnits(flight) {
+        return (flight.items || []).reduce((total, item) => total + Number(item.quantity || 0), 0);
+    }
+
+    function flightReportPlural(count, word, plural = `${word}s`) {
+        return `${Number(count).toLocaleString('fr-FR')} ${count > 1 ? plural : word}`;
+    }
+
+    // Agrégats du mois : vols livrés (non annulés) par jour, par CSB et par intrant.
+    function flightReportData(rows, range) {
+        const sorted = [...rows].sort((a, b) => flightReportDay(a).localeCompare(flightReportDay(b))
+            || String(a.departed_at || '').localeCompare(String(b.departed_at || '')));
+        const done = sorted.filter(flight => flight.status !== 'Annulé');
+        const days = Array.from({ length: range.days }, (_, index) => ({ day: index + 1, flights: 0, units: 0 }));
+        const csbs = new Map(), products = new Map(), districts = new Set();
+        let units = 0;
+        for (const flight of done) {
+            const flightUnits = flightReportUnits(flight);
+            units += flightUnits;
+            const slot = days[Number(flightReportDay(flight).slice(8, 10)) - 1];
+            if (slot) {
+                slot.flights += 1;
+                slot.units += flightUnits;
+            }
+            const district = flight.district || '';
+            if (district) districts.add(district);
+            const csbKey = flight.csb_id || flight.csb_name;
+            const csb = csbs.get(csbKey) || { name: flight.csb_name || '—', district: district || '—', flights: 0, units: 0 };
+            csb.flights += 1;
+            csb.units += flightUnits;
+            csbs.set(csbKey, csb);
+            for (const item of flight.items || []) {
+                const key = item.product_id || item.product_name;
+                const product = products.get(key) || { name: item.product_name || '—', unit: item.unit || '', quantity: 0, flights: new Set() };
+                product.quantity += Number(item.quantity || 0);
+                product.flights.add(flight.id || flight.bl);
+                products.set(key, product);
+            }
+        }
+        const active = days.filter(slot => slot.flights);
+        const best = active.reduce((top, slot) => (!top || slot.flights > top.flights ? slot : top), null);
+        return {
+            flights: sorted, done, cancelled: sorted.length - done.length, days, active: active.length, best, units, districts: districts.size,
+            csbs: [...csbs.values()].sort((a, b) => b.flights - a.flights || b.units - a.units || a.name.localeCompare(b.name, 'fr')),
+            products: [...products.values()].map(product => ({ ...product, flights: product.flights.size }))
+                .sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name, 'fr'))
+        };
+    }
+
+    async function openFlightMonthlyReport() {
+        if (flightReportLoading || statsPrintOpen) return;
+        const status = $('flight-report-status');
+        const month = $('flight-report-month').value;
+        if (!/^\d{4}-\d{2}$/.test(month)) {
+            status.textContent = 'Choisissez un mois.';
+            return;
+        }
+        const port = portSelect.value, requestGeneration = sessionGeneration;
+        if (!port) {
+            status.textContent = 'Aucun site sélectionné.';
+            return;
+        }
+        const range = flightReportRange(month);
+        const label = dsMonth(month, true);
+        const button = $('flight-report-open');
+        flightReportLoading = true;
+        button.disabled = true;
+        status.textContent = 'Préparation du rapport…';
+        try {
+            const rows = [];
+            for (;;) {
+                const data = await api('/rest/v1/rpc/qbox_list_closed_flights', {
+                    selected_port: port, from_date: range.from, to_date: range.to,
+                    page_limit: FLIGHT_REPORT_PAGE, page_offset: rows.length, district_filter: null
+                }, true);
+                if (sessionGeneration !== requestGeneration || port !== portSelect.value || activeView !== 'history') {
+                    status.textContent = '';
+                    return;
+                }
+                const page = data.rows || [];
+                rows.push(...page);
+                if (!page.length || rows.length >= Number(data.total || 0)) break;
+            }
+            if (!rows.length) {
+                status.textContent = `Aucun vol clôturé en ${label}.`;
+                return;
+            }
+            const site = warehouseRows.find(item => item.id === port) || { name: portSelect.selectedOptions?.[0]?.textContent || '' };
+            renderFlightMonthlyReport(flightReportData(rows, range), { label, range, site });
+            status.textContent = '';
+            showStatsPrint(`Aperçu · Rapport mensuel des vols · ${label.charAt(0).toUpperCase()}${label.slice(1)}`);
+        } catch (error) {
+            if (sessionGeneration === requestGeneration) status.textContent = `Rapport indisponible : ${error.message}`;
+        } finally {
+            flightReportLoading = false;
+            button.disabled = false;
+        }
+    }
+
+    function flightReportTable(head, rows, numeric, className = '') {
+        const table = dsElement('table', className);
+        const thead = dsElement('thead'), header = dsElement('tr');
+        head.forEach((title, index) => header.append(dsElement('th', numeric.includes(index) ? 'ds-num' : '', title)));
+        thead.append(header);
+        const tbody = dsElement('tbody');
+        for (const cells of rows) {
+            const row = dsElement('tr', cells.className || '');
+            cells.forEach((value, index) => {
+                const cell = dsElement('td', numeric.includes(index) ? 'ds-num' : '');
+                if (value && typeof value === 'object') cell.append(value);
+                else cell.textContent = String(value ?? '');
+                row.append(cell);
+            });
+            tbody.append(row);
+        }
+        table.append(thead, tbody);
+        return table;
+    }
+
+    function renderFlightMonthlyReport(data, { label, range, site }) {
+        const report = $('stats-print-content');
+        const title = `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+        report.replaceChildren(planningPrintHeader('RAPPORT MENSUEL DES VOLS', null, site, `Mois : ${title}`));
+        report.append(dsElement('h1', '', `Rapport mensuel des vols · ${title}`),
+            dsElement('p', '', `${site.name} · vols de livraison clôturés du ${dsDate(range.from)} au ${dsDate(range.to)} (date de clôture, heure de Madagascar).`));
+
+        // Chiffres clés.
+        const average = data.active ? (data.done.length / data.active).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : '0';
+        const tiles = [
+            ['ph-airplane-tilt', 'Vols effectués', Number(data.done.length).toLocaleString('fr-FR'), data.cancelled ? `+ ${flightReportPlural(data.cancelled, 'vol annulé', 'vols annulés')}` : 'Aucun vol annulé'],
+            ['ph-calendar-check', 'Jours d’activité', `${data.active} / ${range.days}`, `${average} vol(s) par jour d’activité`],
+            ['ph-first-aid-kit', 'CSB desservis', Number(data.csbs.length).toLocaleString('fr-FR'), flightReportPlural(data.districts, 'district')],
+            ['ph-package', 'Unités larguées', data.units.toLocaleString('fr-FR'), flightReportPlural(data.products.length, 'intrant')]
+        ];
+        const kpis = dsElement('div', 'fr-kpis');
+        for (const [icon, name, value, hint] of tiles) {
+            const tile = dsElement('div', 'fr-kpi');
+            const glyph = dsElement('i', `ph ${icon}`);
+            glyph.setAttribute('aria-hidden', 'true');
+            tile.append(glyph, dsElement('span', 'fr-kpi-label', name), dsElement('strong', '', value), dsElement('span', 'fr-kpi-hint', hint));
+            kpis.append(tile);
+        }
+        report.append(kpis);
+        if (data.best) report.append(dsElement('p', 'stats-print-total',
+            `Journée la plus active : ${dsDate(`${range.from.slice(0, 8)}${String(data.best.day).padStart(2, '0')}`)} avec ${flightReportPlural(data.best.flights, 'vol')}.`));
+
+        // Activité jour par jour : une barre par jour du mois (week-ends grisés).
+        report.append(dsElement('h2', '', 'Vols par jour'));
+        const chart = dsElement('div', 'fr-chart');
+        chart.setAttribute('role', 'img');
+        chart.setAttribute('aria-label', `Nombre de vols par jour en ${label}`);
+        const max = Math.max(1, ...data.days.map(slot => slot.flights));
+        for (const slot of data.days) {
+            const weekday = new Date(Date.UTC(range.year, range.index - 1, slot.day)).getUTCDay();
+            const column = dsElement('div', `fr-day${weekday === 0 || weekday === 6 ? ' fr-weekend' : ''}${slot.flights ? '' : ' fr-idle'}`);
+            const value = dsElement('span', 'fr-day-value', slot.flights ? String(slot.flights) : '');
+            const track = dsElement('span', 'fr-day-track');
+            const bar = dsElement('span', 'fr-day-bar');
+            bar.style.height = `${Math.round(slot.flights * 100 / max)}%`;
+            track.append(bar);
+            column.append(value, track, dsElement('span', 'fr-day-label', String(slot.day)));
+            chart.append(column);
+        }
+        report.append(chart);
+
+        report.append(dsElement('h2', '', 'Vols par CSB'));
+        report.append(flightReportTable(['CSB', 'District', 'Vols', 'Unités', 'Part des vols'],
+            data.csbs.map(csb => [csb.name, csb.district, csb.flights.toLocaleString('fr-FR'), csb.units.toLocaleString('fr-FR'),
+                dsPercent(csb.flights, data.done.length)]), [2, 3, 4]));
+
+        report.append(dsElement('h2', '', 'Intrants largués'));
+        report.append(flightReportTable(['Intrant', 'Unité', 'Quantité', 'Vols'],
+            data.products.map(product => [product.name, product.unit, product.quantity.toLocaleString('fr-FR'), product.flights.toLocaleString('fr-FR')]), [2, 3]));
+
+        // Journal chronologique de tous les vols du mois, annulés compris (barrés).
+        report.append(dsElement('h2', '', `Journal des vols (${flightReportPlural(data.flights.length, 'vol')})`));
+        const journal = data.flights.map((flight, index) => {
+            const cancelled = flight.status === 'Annulé';
+            const items = (flight.items || []).map(item => `${item.product_name} : ${Number(item.quantity || 0).toLocaleString('fr-FR')} (lot ${item.lot})`).join(' ; ') || '—';
+            const state = dsElement('span', cancelled ? 'fr-state fr-state-cancelled' : 'fr-state', cancelled ? 'Annulé' : 'Livré');
+            const cells = [String(index + 1), dsDate(flightReportDay(flight)), flightReportTime(flight.departed_at), flight.bl || '—',
+                flight.csb_name || '—', flight.district || '—', items, cancelled ? '—' : flightReportUnits(flight).toLocaleString('fr-FR'), state];
+            if (cancelled) cells.className = 'fr-cancelled';
+            return cells;
+        });
+        report.append(flightReportTable(['N°', 'Date', 'Départ', 'BL', 'CSB', 'District', 'Intrants (lot)', 'Unités', 'Statut'], journal, [0, 7], 'fr-journal'));
+
+        // Visas.
+        const signatures = dsElement('div', 'stock-print-signatures');
+        for (const role of ['Établi par (pilote)', 'Vérifié par (chef de site)', 'Visa logistique / UNFPA'])
+            signatures.append(dsElement('div', 'stock-print-signature', `${role}\nNom, date et signature :`));
+        report.append(signatures);
+    }
     // ---------- Statistiques de livraison (écran Statistiques) et sorties d'avant Q.box (écran Historique) — style : delivery-stats.css ----------
     // Données : qbox_delivery_statistics (vols et expéditions clôturés + sorties historiques importées) et
     // qbox_legacy_deliveries (registre des sorties d'avant Q.box, hors stock, par BL).
@@ -10361,6 +10590,10 @@
         $('history-closed-to').addEventListener('change', changeHistoryClosedPeriod);
         $('history-closed-clear').addEventListener('click', clearHistoryClosedPeriod);
         $('history-closed-district').addEventListener('change', changeHistoryClosedDistrict);
+        // Rapport mensuel des vols (pilotes).
+        setupFlightReportMonth();
+        $('flight-report-open').addEventListener('click', openFlightMonthlyReport);
+        $('flight-report-month').addEventListener('change', () => { $('flight-report-status').textContent = ''; });
         // Statistiques techniques : période, liste des CSB, recopie manuelle (administrateurs).
         for (const preset of TECHNICAL_PRESETS)
             $(`technical-preset-${preset}`).addEventListener('click', () => selectTechnicalPreset(preset));
