@@ -2113,61 +2113,111 @@ html .report-csb h4 { color: #1a4fb5; }
     html .plan-validation-warning::before { content: "\e4e0"; margin-right: .35rem; font-family: "Phosphor"; font-weight: 400; }
 
     /* ---------- Fenêtre de validation ---------- */
+    html #modal-planning-validation .pv-body { background: var(--qb-surface-2); }
     html #modal-planning-validation .pv-help { margin: 0; color: var(--qb-muted); font-size: .7rem; line-height: 1.5; }
     html #modal-planning-validation .pv-summary { display: flex; flex-wrap: wrap; gap: .5rem; }
-    html #modal-planning-validation .pv-chip { display: inline-flex; align-items: baseline; gap: .35rem; padding: .35rem .7rem; border: 1px solid var(--qb-line); border-radius: 10px; background: var(--qb-surface-2); color: var(--qb-muted); font-size: .68rem; font-weight: 700; }
+    html #modal-planning-validation .pv-chip { display: inline-flex; align-items: baseline; gap: .35rem; padding: .35rem .7rem; border: 1px solid var(--qb-line); border-radius: 10px; background: var(--qb-surface); color: var(--qb-muted); font-size: .68rem; font-weight: 700; }
     html #modal-planning-validation .pv-chip strong { color: var(--qb-text); font-family: var(--qb-font-mono); font-size: .82rem; }
     html #modal-planning-validation .pv-chip-warn { border-color: color-mix(in srgb, var(--qb-accent) 40%, transparent); background: var(--qb-accent-soft); color: var(--qb-accent-ink); }
     html #modal-planning-validation .pv-chip-ok { border-color: color-mix(in srgb, var(--qb-success) 35%, transparent); background: var(--qb-success-soft); color: var(--qb-success); }
-    html #modal-planning-validation .pv-content { display: grid; gap: 1rem; }
-    html #modal-planning-validation .pv-district { position: relative; display: grid; gap: .6rem; padding-left: .85rem; }
-    html #modal-planning-validation .pv-district::before { content: ''; position: absolute; inset: .3rem auto .3rem 0; width: 3px; border-radius: 3px; background: var(--qb-primary); opacity: .55; }
-    html #modal-planning-validation .pv-district-none::before { background: var(--qb-faint); }
-    html #modal-planning-validation .pv-district-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; }
-    html #modal-planning-validation .pv-district-name { display: inline-flex; align-items: center; gap: .35rem; margin: 0 auto 0 0; color: var(--qb-primary-ink); font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
-    html #modal-planning-validation .pv-district-count, html #modal-planning-validation .pv-district-stats { padding: .05rem .5rem; border-radius: 999px; background: var(--qb-surface-3); color: var(--qb-text-2); font-size: .63rem; font-weight: 800; }
-    html #modal-planning-validation .pv-csb { border: 1px solid var(--qb-line); border-radius: 14px; background: var(--qb-surface); overflow: hidden; }
-    html #modal-planning-validation .pv-csb-name { margin: 0; padding: .55rem .85rem; border-bottom: 1px solid var(--qb-line); background: var(--qb-surface-2); color: var(--qb-text); font-size: .76rem; font-weight: 800; }
+
+    /* Récapitulatif par intrant (stock du drone port). */
+    html #modal-planning-validation .pv-products-card { border: 1px solid var(--qb-line); border-radius: 14px; background: var(--qb-surface); overflow: hidden; }
+    html #modal-planning-validation .pv-products-head { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem; padding: .6rem .9rem; color: var(--qb-text); font-size: .76rem; font-weight: 800; cursor: pointer; list-style: none; }
+    html #modal-planning-validation .pv-products-head::-webkit-details-marker { display: none; }
+    html #modal-planning-validation .pv-products-head::after { content: ''; width: .45rem; height: .45rem; margin-left: auto; border-right: 2px solid var(--qb-muted); border-bottom: 2px solid var(--qb-muted); transform: rotate(45deg); transition: transform .2s; }
+    html #modal-planning-validation .pv-products-card[open] .pv-products-head { border-bottom: 1px solid var(--qb-line); }
+    html #modal-planning-validation .pv-products-card[open] .pv-products-head::after { transform: rotate(-135deg); }
+    html #modal-planning-validation .pv-products-head .ph { color: var(--qb-primary); font-size: 1rem; }
+    html #modal-planning-validation .pv-products-alert { padding: .1rem .55rem; border-radius: 999px; background: var(--qb-surface-3); color: var(--qb-text-2); font-size: .64rem; font-weight: 800; }
+    html #modal-planning-validation .pv-products-alert.is-ok { background: var(--qb-success-soft); color: var(--qb-success); }
+    html #modal-planning-validation .pv-products-alert.is-short { background: var(--qb-danger-soft); color: var(--qb-danger); }
+    html #modal-planning-validation .pv-products-table { min-width: 900px; }
+    html #modal-planning-validation .pv-products-table .pv-col-num { width: 8.5rem; }
+    html #modal-planning-validation .pv-products-table .pv-col-cover { width: 8rem; }
+    html #modal-planning-validation .pv-row.is-short > * { background: color-mix(in srgb, var(--qb-danger) 6%, var(--qb-surface)); }
+    html #modal-planning-validation .pv-cover { display: inline-block; padding: .12rem .55rem; border-radius: 999px; font-size: .64rem; font-weight: 800; white-space: nowrap; }
+    html #modal-planning-validation .pv-cover-ok { background: var(--qb-success-soft); color: var(--qb-success); }
+    html #modal-planning-validation .pv-cover-short { background: var(--qb-danger); color: #fff; }
+    html #modal-planning-validation .pv-cover-unknown { background: var(--qb-surface-3); color: var(--qb-muted); }
+
+    /* Barre de recherche, collée en haut de la zone qui défile. */
+    html #modal-planning-validation .pv-toolbar { position: sticky; top: -1.25rem; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin: 0 -1.25rem; padding: .6rem 1.25rem; background: color-mix(in srgb, var(--qb-surface-2) 92%, transparent); backdrop-filter: blur(6px); }
+    html #modal-planning-validation .pv-search { display: flex; flex: 1 1 18rem; align-items: center; gap: .5rem; max-width: 26rem; padding: 0 .75rem; border: 1px solid var(--qb-line-strong); border-radius: 10px; background: var(--qb-surface); color: var(--qb-muted); }
+    html #modal-planning-validation .pv-search:focus-within { border-color: var(--qb-primary); box-shadow: var(--qb-ring); }
+    html #modal-planning-validation .pv-search input { flex: 1; min-width: 0; padding: .5rem 0; border: 0; outline: none; background: transparent; color: var(--qb-text); font-size: .74rem; }
+    html #modal-planning-validation .pv-shown { color: var(--qb-muted); font-size: .68rem; font-weight: 700; }
+
+    /* Districts puis cartes CSB. */
+    html #modal-planning-validation .pv-content { display: grid; gap: 1.25rem; }
+    html #modal-planning-validation .pv-district { display: grid; gap: .65rem; }
+    html #modal-planning-validation .pv-district-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; padding: .45rem .8rem; border-radius: 10px; background: var(--qb-primary-soft); }
+    html #modal-planning-validation .pv-district-none .pv-district-head { background: var(--qb-surface-3); }
+    html #modal-planning-validation .pv-district-name { display: inline-flex; align-items: center; gap: .4rem; margin: 0 auto 0 0; color: var(--qb-primary-ink); font-size: .76rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+    html #modal-planning-validation .pv-district-count, html #modal-planning-validation .pv-district-stats { padding: .08rem .55rem; border-radius: 999px; background: var(--qb-surface); color: var(--qb-text-2); font-size: .63rem; font-weight: 800; }
+    html #modal-planning-validation .pv-csb { border: 1px solid var(--qb-line); border-left: 4px solid var(--qb-primary); border-radius: 14px; background: var(--qb-surface); box-shadow: var(--qb-shadow-sm, 0 1px 2px rgb(15 23 42 / .06)); overflow: hidden; }
+    html #modal-planning-validation .pv-csb.is-adjusted { border-left-color: var(--qb-accent); }
+    html #modal-planning-validation .pv-csb-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; padding: .6rem .9rem; border-bottom: 1px solid var(--qb-line); }
+    html #modal-planning-validation .pv-csb-name { display: inline-flex; align-items: center; gap: .45rem; margin: 0 auto 0 0; color: var(--qb-text); font-size: .86rem; font-weight: 800; }
+    html #modal-planning-validation .pv-csb-name .ph { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 8px; background: var(--qb-primary-soft); color: var(--qb-primary); font-size: .95rem; }
+    html #modal-planning-validation .pv-csb-meta { color: var(--qb-muted); font-size: .66rem; font-weight: 700; }
+    html #modal-planning-validation .pv-csb-stats { padding: .1rem .55rem; border-radius: 999px; background: var(--qb-surface-3); color: var(--qb-text); font-family: var(--qb-font-mono); font-size: .66rem; font-weight: 800; }
+    html #modal-planning-validation .pv-csb.is-adjusted .pv-csb-stats { background: var(--qb-accent-soft); color: var(--qb-accent-ink); }
+
+    /* Tableau : colonnes de même largeur d'un CSB à l'autre ; le nom de l'intrant passe à la ligne (2 lignes au plus). */
     html #modal-planning-validation .pv-scroll { overflow-x: auto; }
-    /* Colonnes de même largeur d'un CSB à l'autre. */
-    html #modal-planning-validation .pv-table { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: fixed; font-size: .72rem; }
-    html #modal-planning-validation .pv-table th:first-child { width: 24%; }
-    html #modal-planning-validation .pv-table th:nth-child(6) { width: 17%; }
-    html #modal-planning-validation .pv-table th:last-child { width: 9%; }
-    html #modal-planning-validation .pv-table :is(th, td) { padding: .45rem .7rem; border-bottom: 1px solid var(--qb-line-soft); vertical-align: middle; white-space: nowrap; }
+    html #modal-planning-validation .pv-table { width: 100%; min-width: 880px; border-collapse: collapse; table-layout: fixed; font-size: .72rem; }
+    /* Défilement horizontal (petits écrans) : la colonne Intrant reste visible à gauche. */
+    /* :where() : spécificité basse, les fonds des lignes ajustées ou en manque restent prioritaires. */
+    html #modal-planning-validation .pv-table :where(tr > :first-child) { position: sticky; left: 0; z-index: 1; background: var(--qb-surface); box-shadow: 1px 0 0 var(--qb-line-soft); }
+    html #modal-planning-validation .pv-col-product { width: auto; }
+    html #modal-planning-validation .pv-col-num { width: 6.6rem; }
+    html #modal-planning-validation .pv-col-input { width: 10rem; }
+    html #modal-planning-validation .pv-col-gap { width: 5.2rem; }
+    html #modal-planning-validation .pv-table :is(th, td) { padding: .5rem .75rem; border-bottom: 1px solid var(--qb-line-soft); vertical-align: middle; white-space: nowrap; }
+    html #modal-planning-validation .pv-table thead th { background: var(--qb-surface-2); }
     html #modal-planning-validation .pv-table tbody tr:last-child > * { border-bottom: 0; }
-    html #modal-planning-validation .pv-th { color: var(--qb-muted); font-size: .6rem; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: .05em; }
+    html #modal-planning-validation .pv-table tbody tr:hover > * { background: color-mix(in srgb, var(--qb-primary) 4%, var(--qb-surface)); }
+    html #modal-planning-validation .pv-th { color: var(--qb-muted); font-size: .6rem; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: .05em; white-space: normal !important; }
     html #modal-planning-validation .pv-right { text-align: right; }
-    html #modal-planning-validation .pv-row-name { color: var(--qb-text); font-weight: 700; text-align: left; white-space: normal; }
+    html #modal-planning-validation .pv-table .pv-row-name { color: var(--qb-text); font-weight: 600; text-align: left; white-space: normal; }
+    html #modal-planning-validation .pv-product { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; overflow-wrap: anywhere; }
     html #modal-planning-validation .pv-num { color: var(--qb-text-2); font-family: var(--qb-font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+    html #modal-planning-validation .pv-stock { color: var(--qb-text); font-weight: 700; }
     html #modal-planning-validation .pv-need { color: var(--qb-primary-ink); font-weight: 700; }
     html #modal-planning-validation .pv-missing { color: var(--qb-accent-ink); font-family: var(--qb-font); font-style: italic; }
+    html #modal-planning-validation .pv-field { display: inline-flex; align-items: center; gap: .3rem; }
     html #modal-planning-validation .pv-input {
         width: 6.5rem;
-        padding: .35rem .5rem;
+        padding: .4rem .55rem;
         border: 1px solid var(--qb-line-strong);
         border-radius: 8px;
         background: var(--qb-surface);
         color: var(--qb-text);
         font-family: var(--qb-font-mono);
-        font-size: .74rem;
+        font-size: .78rem;
         font-weight: 800;
         text-align: right;
     }
     html #modal-planning-validation .pv-input:focus { outline: none; border-color: var(--qb-primary); box-shadow: var(--qb-ring); }
-    html #modal-planning-validation .pv-hint { display: block; margin-top: .15rem; color: var(--qb-faint); font-size: .6rem; }
-    html #modal-planning-validation .pv-row.is-adjusted > * { background: color-mix(in srgb, var(--qb-primary) 6%, var(--qb-surface)); }
-    html #modal-planning-validation .pv-row.is-adjusted .pv-input { border-color: var(--qb-primary); }
+    html #modal-planning-validation .pv-reset { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border: 1px solid var(--qb-line); border-radius: 8px; background: var(--qb-surface-2); color: var(--qb-primary-ink); font-size: .85rem; font-weight: 800; cursor: pointer; }
+    html #modal-planning-validation .pv-reset:hover { border-color: var(--qb-primary); background: var(--qb-primary-soft); }
+    /* Place réservée au bouton ↺ pour que les champs restent alignés. */
+    html #modal-planning-validation .pv-reset[hidden] { display: grid !important; visibility: hidden; }
+    html #modal-planning-validation .pv-hint { display: block; margin-top: .15rem; color: var(--qb-faint); font-size: .6rem; white-space: normal; }
+    html #modal-planning-validation .pv-row.is-adjusted > * { background: color-mix(in srgb, var(--qb-accent) 8%, var(--qb-surface)); }
+    html #modal-planning-validation .pv-row.is-adjusted .pv-input { border-color: var(--qb-accent); }
     html #modal-planning-validation .pv-row.is-invalid > * { background: var(--qb-danger-soft); }
     html #modal-planning-validation .pv-row.is-invalid .pv-input { border-color: var(--qb-danger); }
     html #modal-planning-validation .pv-gap { font-weight: 800; }
     html #modal-planning-validation .pv-gap-up { color: var(--qb-success); }
     html #modal-planning-validation .pv-gap-down { color: var(--qb-accent-ink); }
-    html #modal-planning-validation .pv-gap-invalid { color: var(--qb-danger); font-family: var(--qb-font); }
+    html #modal-planning-validation .pv-gap-invalid { color: var(--qb-danger); font-family: var(--qb-font); white-space: normal; }
     html #modal-planning-validation .pv-totals { margin: 0 auto 0 0; color: var(--qb-text-2); font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
     @media (max-width: 640px) {
         html #modal-planning-validation .pv-totals { width: 100%; margin-bottom: .25rem; }
+        html #modal-planning-validation .pv-search { max-width: none; }
     }
 
     /* ---------- Tuile du tableau de bord ---------- */

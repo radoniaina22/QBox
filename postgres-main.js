@@ -8072,17 +8072,20 @@
         const notice = $('postgres-planning-status');
         notice.textContent = 'Chargement de la validation…';
         try {
-            const [plans, csbs, assessments] = await Promise.all([
+            const [plans, csbs, assessments, stocks] = await Promise.all([
                 api('/rest/v1/rpc/qbox_list_plannings', {selected_port: port}, true),
                 api('/rest/v1/rpc/qbox_list_csbs', {selected_port: port}, true),
-                api('/rest/v1/rpc/qbox_planning_assessments', {selected_port: port, selected_planning: planId}, true)
+                api('/rest/v1/rpc/qbox_planning_assessments', {selected_port: port, selected_planning: planId}, true),
+                // Stock du drone port pour le récapitulatif par intrant ; indisponible = récapitulatif sans stock.
+                api('/rest/v1/rpc/qbox_list_stocks', {selected_port: port}, true).catch(() => null)
             ]);
             if (requestGeneration !== sessionGeneration || sequence !== requestSequence || activeView !== 'planning' || port !== portSelect.value) return;
             const plan = plans.find(item => item.id === planId);
             if (!plan || plan.status !== 'En cours' || planningValidationState(plan) !== 'submitted')
                 throw new Error('Ce planning n’est plus en attente de validation : actualisez la liste.');
-            validationDraft = {port, plan, rows: [], districts: []};
-            renderPlanningValidation(plan, csbs, assessments);
+            validationDraft = {port, plan, rows: [], districts: [], blocks: [], products: []};
+            $('plan-validation-search').value = '';
+            renderPlanningValidation(plan, csbs, assessments, stocks);
             $('plan-validation-notes').value = '';
             $('plan-validation-status').textContent = '';
             notice.textContent = '';
@@ -8100,8 +8103,88 @@
         return cell;
     }
 
-    // Tableau de validation : districts → CSB → intrants (CMM, état de stock, besoin calculé, proposé, retenu, écart).
-    function renderPlanningValidation(plan, csbs, assessments) {
+    // Texte de recherche : minuscules, sans accents.
+    const validationSearchKey = value => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+    // Largeurs des colonnes (colgroup) : l'intrant passe à la ligne sans jamais recouvrir les chiffres.
+    const VALIDATION_COLUMNS = [
+        ['Intrant', false, 'pv-col-product'], ['Stock CSB', true, 'pv-col-num'], ['CMM', true, 'pv-col-num'],
+        ['Besoin calculé', true, 'pv-col-num'], ['Proposé', true, 'pv-col-num'], ['Retenu', true, 'pv-col-input'], ['Écart', true, 'pv-col-gap']
+    ];
+
+    function validationTableHead(table) {
+        const colgroup = document.createElement('colgroup');
+        const thead = document.createElement('thead');
+        const header = document.createElement('tr');
+        for (const [text, right, col] of VALIDATION_COLUMNS) {
+            const column = document.createElement('col');
+            column.className = col;
+            colgroup.append(column);
+            header.append(planningCell('th', text, right ? 'pv-th pv-right' : 'pv-th'));
+        }
+        thead.append(header);
+        table.append(colgroup, thead);
+    }
+
+    // Récapitulatif par intrant : reste à livrer (retenu − déjà livré ou en route) face au stock utilisable du drone port.
+    function renderValidationProducts(plan, stocks) {
+        const products = new Map();
+        for (const state of validationDraft.rows) {
+            const key = state.item.product_id || state.item.product_name;
+            if (!products.has(key)) products.set(key, {name: state.item.product_name, unit: '', usable: stocks ? 0n : null, states: []});
+            products.get(key).states.push(state);
+        }
+        const today = planningTodayIso();
+        for (const lot of stocks || []) {
+            const product = products.get(lot.product_id) || products.get(lot.name);
+            if (!product) continue;
+            product.unit ||= lot.unit || '';
+            const available = BigInt(lot.available ?? 0);
+            if (available > 0n && !(lot.expiry_date && lot.expiry_date < today)) product.usable += available;
+        }
+        const card = planningCell('details', '', 'pv-products-card');
+        card.open = true;
+        const summary = planningCell('summary', '', 'pv-products-head');
+        const alert = planningCell('span', '', 'pv-products-alert');
+        summary.append(planningIcon('ph-package'), planningCell('span', 'Récapitulatif par intrant', 'pv-products-title'), alert);
+        const table = planningCell('table', '', 'pv-table pv-products-table');
+        const colgroup = document.createElement('colgroup');
+        const thead = document.createElement('thead');
+        const header = document.createElement('tr');
+        for (const [text, right, col] of [['Intrant', false, 'pv-col-product'], ['Retenu', true, 'pv-col-num'], ['Déjà livré ou en route', true, 'pv-col-num'],
+            ['Reste à livrer', true, 'pv-col-num'], ['Stock disponible (drone port)', true, 'pv-col-num'], ['Couverture', false, 'pv-col-cover']]) {
+            const column = document.createElement('col');
+            column.className = col;
+            colgroup.append(column);
+            header.append(planningCell('th', text, right ? 'pv-th pv-right' : 'pv-th'));
+        }
+        thead.append(header);
+        const body = document.createElement('tbody');
+        validationDraft.products = [];
+        for (const product of [...products.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'))) {
+            const row = document.createElement('tr');
+            const name = validationCell('th', '', 'pv-row-name');
+            name.append(planningCell('span', product.name, 'pv-product'));
+            name.title = product.name;
+            const cells = {retained: planningCell('td', '', 'pv-num'), committed: planningCell('td', '', 'pv-num'),
+                remaining: planningCell('td', '', 'pv-num pv-need'), status: planningCell('td', '', 'pv-cell')};
+            row.append(name, cells.retained, cells.committed, cells.remaining,
+                planningCell('td', product.usable === null ? '—' : `${number(product.usable)}${product.unit ? ` ${product.unit}` : ''}`, 'pv-num'), cells.status);
+            body.append(row);
+            validationDraft.products.push({...product, row, cells});
+        }
+        table.append(colgroup, thead, body);
+        const scroll = planningCell('div', '', 'pv-scroll');
+        scroll.append(table);
+        card.append(summary, scroll);
+        validationDraft.productsCard = card;
+        validationDraft.productsAlert = alert;
+        validationDraft.stocksRead = Boolean(stocks);
+        $('plan-validation-products').replaceChildren(card);
+    }
+
+    // Tableau de validation : districts → CSB (carte avec en-tête) → intrants (stock, CMM, besoin calculé, proposé, retenu, écart).
+    function renderPlanningValidation(plan, csbs, assessments, stocks = null) {
         const csbInfo = new Map(csbs.map(csb => [csb.id, csb]));
         const evaluation = new Map(assessments.map(row => [`${row.csb_id}:${row.product_id}`, row]));
         $('plan-validation-subtitle').textContent = `${plan.code} · Campagne du ${plan.start_date} au ${plan.end_date} · soumis par ${
@@ -8126,17 +8209,18 @@
             const groups = [...districts.get(district).values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
             head.append(name, planningCell('span', `${groups.length} CSB`, 'pv-district-count'), stats);
             section.append(head);
-            const districtState = {stats, rows: []};
+            const districtState = {stats, rows: [], blocks: [], section};
             for (const group of groups) {
-                const block = planningCell('div', '', 'pv-csb');
-                block.append(planningCell('h5', group.name, 'pv-csb-name'));
+                const block = planningCell('article', '', 'pv-csb');
+                const csbHead = planningCell('header', '', 'pv-csb-head');
+                const title = planningCell('h5', '', 'pv-csb-name');
+                title.append(planningIcon('ph-first-aid'), planningCell('span', group.name));
+                const csbStats = planningCell('span', '', 'pv-csb-stats');
+                csbHead.append(title, planningCell('span', `${group.items.length} intrant(s)`, 'pv-csb-meta'), csbStats);
                 const table = planningCell('table', '', 'pv-table');
-                const thead = document.createElement('thead');
-                const header = document.createElement('tr');
-                for (const [text, right] of [['Intrant', false], ['CMM', true], ['État de stock', true], ['Besoin calculé', true], ['Proposé', true], ['Retenu', true], ['Écart', true]])
-                    header.append(planningCell('th', text, right ? 'pv-th pv-right' : 'pv-th'));
-                thead.append(header);
+                validationTableHead(table);
                 const body = document.createElement('tbody');
+                const blockState = {element: block, key: validationSearchKey(group.name), rows: [], stats: csbStats};
                 for (const item of group.items) {
                     const assessment = evaluation.get(`${item.csb_id}:${item.product_id}`);
                     const cmm = assessment?.cmm ?? null, stock = assessment?.stock_level ?? null;
@@ -8148,26 +8232,41 @@
                     const input = planningElement('input', 'pv-input');
                     Object.assign(input, {type: 'number', min: String(committed), max: '9007199254740991', step: '1', value: String(item.planned)});
                     input.setAttribute('aria-label', `Quantité retenue — ${group.name} · ${item.product_name}`);
+                    const reset = document.createElement('button');
+                    reset.type = 'button';
+                    reset.className = 'pv-reset';
+                    reset.textContent = '↺';
+                    reset.title = `Reprendre la quantité proposée (${number(proposed)})`;
+                    reset.setAttribute('aria-label', `Reprendre la quantité proposée — ${group.name} · ${item.product_name}`);
+                    reset.addEventListener('click', () => { input.value = String(proposed); updatePlanningValidation(); });
                     const retained = planningCell('td', '', 'pv-cell pv-right');
-                    retained.append(input);
+                    const field = planningCell('div', '', 'pv-field');
+                    field.append(input, reset);
+                    retained.append(field);
                     if (committed > 0n) retained.append(planningCell('span', `min. ${number(committed)} (livré ou en route)`, 'pv-hint'));
                     const gap = planningCell('td', '', 'pv-num pv-gap');
-                    row.append(validationCell('th', item.product_name, 'pv-row-name'),
+                    const productName = validationCell('th', '', 'pv-row-name');
+                    productName.append(planningCell('span', item.product_name, 'pv-product'));
+                    productName.title = item.product_name;
+                    row.append(productName,
+                        planningCell('td', stock === null ? '—' : number(stock), 'pv-num pv-stock'),
                         planningCell('td', cmm === null ? 'Non saisie' : number(cmm), cmm === null ? 'pv-num pv-missing' : 'pv-num'),
-                        planningCell('td', stock === null ? '—' : number(stock), 'pv-num'),
                         planningCell('td', need === null ? '—' : number(need), 'pv-num pv-need'),
                         planningCell('td', number(proposed), 'pv-num'), retained, gap);
-                    const state = {item, input, gap, row, committed, proposed, district};
+                    const state = {item, input, gap, row, reset, committed, proposed, district, key: validationSearchKey(item.product_name)};
                     input.addEventListener('input', updatePlanningValidation);
                     validationDraft.rows.push(state);
                     districtState.rows.push(state);
+                    blockState.rows.push(state);
                     body.append(row);
                 }
-                table.append(thead, body);
+                table.append(body);
                 const scroll = planningCell('div', '', 'pv-scroll');
                 scroll.append(table);
-                block.append(scroll);
+                block.append(csbHead, scroll);
                 section.append(block);
+                districtState.blocks.push(blockState);
+                validationDraft.blocks.push(blockState);
             }
             validationDraft.districts.push(districtState);
             sections.push(section);
@@ -8182,10 +8281,39 @@
         }
         $('plan-validation-summary').replaceChildren(...summary);
         $('plan-validation-content').replaceChildren(...sections);
+        renderValidationProducts(plan, stocks);
         updatePlanningValidation();
+        // Récapitulatif ouvert d'emblée seulement si un intrant manque au drone port.
+        validationDraft.productsCard.open = validationDraft.shortCount > 0;
+        filterPlanningValidation();
     }
 
-    // Écarts, totaux par district et récapitulatif ; une saisie invalide est signalée sur sa ligne.
+    // Recherche : un CSB trouvé par son nom garde toutes ses lignes ; sinon seules les lignes de l'intrant cherché restent.
+    function filterPlanningValidation() {
+        if (!validationDraft) return;
+        const query = validationSearchKey($('plan-validation-search').value);
+        let shown = 0;
+        for (const district of validationDraft.districts) {
+            let visible = 0;
+            for (const block of district.blocks) {
+                const csbMatch = !query || block.key.includes(query);
+                let rows = 0;
+                for (const state of block.rows) {
+                    const show = csbMatch || state.key.includes(query);
+                    state.row.hidden = !show;
+                    if (show) rows += 1;
+                }
+                block.element.hidden = rows === 0;
+                if (rows) visible += 1;
+            }
+            district.section.hidden = visible === 0;
+            shown += visible;
+        }
+        const total = validationDraft.blocks.length;
+        $('plan-validation-shown').textContent = query ? (shown ? `${shown} CSB affiché(s) sur ${total}` : 'Aucun CSB ni intrant trouvé') : `${total} CSB`;
+    }
+
+    // Écarts, totaux par CSB et par district, récapitulatif par intrant ; une saisie invalide est signalée sur sa ligne.
     function updatePlanningValidation() {
         if (!validationDraft) return;
         let proposed = 0n, retained = 0n, adjusted = 0, invalid = 0;
@@ -8197,6 +8325,7 @@
             const current = value(state);
             const wrong = current === null || current < state.committed;
             proposed += state.proposed;
+            state.reset.hidden = current === state.proposed;
             if (wrong) {
                 invalid += 1;
                 state.gap.textContent = current === null ? 'Invalide' : `min. ${number(state.committed)}`;
@@ -8211,14 +8340,49 @@
             state.gap.className = `pv-num pv-gap${delta > 0n ? ' pv-gap-up' : delta < 0n ? ' pv-gap-down' : ''}`;
             state.row.className = delta === 0n ? 'pv-row' : 'pv-row is-adjusted';
         }
-        for (const district of validationDraft.districts) {
+        const totalOf = rows => {
             let total = 0n, changed = 0;
-            for (const state of district.rows) {
+            for (const state of rows) {
                 const current = value(state);
                 if (current !== null) total += current;
                 if (current !== null && current !== state.proposed) changed += 1;
             }
+            return {total, changed};
+        };
+        for (const district of validationDraft.districts) {
+            const {total, changed} = totalOf(district.rows);
             district.stats.textContent = `Retenu : ${number(total)}${changed ? ` · ${changed} ajustement(s)` : ''}`;
+        }
+        for (const block of validationDraft.blocks) {
+            const {total, changed} = totalOf(block.rows);
+            block.stats.textContent = `Retenu ${number(total)}${changed ? ` · ${changed} ajusté(s)` : ''}`;
+            block.element.className = changed ? 'pv-csb is-adjusted' : 'pv-csb';
+        }
+        let short = 0;
+        for (const product of validationDraft.products) {
+            let kept = 0n, committed = 0n;
+            for (const state of product.states) {
+                const current = value(state);
+                kept += current === null ? state.proposed : current;
+                committed += state.committed;
+            }
+            const remaining = kept > committed ? kept - committed : 0n;
+            product.cells.retained.textContent = number(kept);
+            product.cells.committed.textContent = committed ? number(committed) : '—';
+            product.cells.remaining.textContent = number(remaining);
+            let label, tone;
+            if (product.usable === null) [label, tone] = ['Stock non lu', 'unknown'];
+            else if (remaining <= product.usable) [label, tone] = [remaining === 0n ? 'Rien à livrer' : 'Couvert', 'ok'];
+            else { [label, tone] = [`Manque ${number(remaining - product.usable)}`, 'short']; short += 1; }
+            const badge = planningCell('span', label, `pv-cover pv-cover-${tone}`);
+            product.cells.status.replaceChildren(badge);
+            product.row.className = tone === 'short' ? 'pv-row is-short' : 'pv-row';
+        }
+        validationDraft.shortCount = short;
+        if (validationDraft.productsAlert) {
+            validationDraft.productsAlert.textContent = !validationDraft.stocksRead ? 'Stock du drone port non lu'
+                : short ? `${short} intrant(s) au-delà du stock disponible` : 'Stock du drone port suffisant';
+            validationDraft.productsAlert.className = `pv-products-alert${!validationDraft.stocksRead ? '' : short ? ' is-short' : ' is-ok'}`;
         }
         $('plan-validation-totals').textContent = `Proposé : ${number(proposed)} · Retenu : ${number(retained)} · ${adjusted} ligne(s) ajustée(s)${invalid ? ` · ${invalid} à corriger` : ''}`;
     }
@@ -8228,6 +8392,9 @@
         validationDraft = null;
         $('plan-validation-content').replaceChildren();
         $('plan-validation-summary').replaceChildren();
+        $('plan-validation-products').replaceChildren();
+        $('plan-validation-shown').textContent = '';
+        $('plan-validation-search').value = '';
         $('modal-planning-validation').classList.add('hidden');
         $('modal-backdrop').classList.add('hidden');
         portSelect.disabled = activeView === 'operations';
@@ -10853,6 +11020,7 @@
         for (const id of ['plan-validation-close', 'plan-validation-cancel']) $(id).addEventListener('click', closePlanningValidation);
         $('plan-validation-return').addEventListener('click', () => submitPlanningValidation('return'));
         $('plan-validation-submit').addEventListener('click', () => submitPlanningValidation('validate'));
+        $('plan-validation-search').addEventListener('input', filterPlanningValidation);
         $('archive-form-main').addEventListener('submit', submitArchive);
         $('archive-folder-name').maxLength = 150;
         for (const id of ['postgres-planning-status', 'postgres-archives-status', 'postgres-plan-form-status', 'postgres-archive-form-status']) $(id).classList.remove('postgres-hidden');
