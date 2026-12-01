@@ -259,6 +259,7 @@
     #view-technical .ts-port:hover::after { transform: scale(1.5); }
     #view-technical .ts-port:focus-visible { outline: none; box-shadow: var(--qb-ring); }
     #view-technical .ts-port-idle { opacity: .72; }
+    #view-technical .ts-ports-hidden { grid-column: 1 / -1; margin: 0; color: var(--qb-muted); font-size: .72rem; font-style: italic; }
     #view-technical .ts-port-head { position: relative; z-index: 1; display: flex; align-items: center; gap: .75rem; }
     #view-technical .ts-port-icon {
         position: relative; display: grid; place-items: center; flex-shrink: 0; width: 2.8rem; height: 2.8rem; border-radius: 15px;

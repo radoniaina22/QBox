@@ -9443,9 +9443,18 @@
 
     function renderTechnicalPorts(data, colors) {
         const container = $('technical-ports');
-        const ports = data.ports || [];
+        // Seuls les drone ports ayant au moins une livraison réussie sur la période ont une carte ;
+        // les autres sont seulement cités sous les cartes (ils restent dans la légende et la carte).
+        const ports = (data.ports || []).filter(port => Number(port.deliveries || 0) > 0);
+        const hidden = (data.ports || []).filter(port => !(Number(port.deliveries || 0) > 0));
+        const hiddenNote = () => {
+            if (hidden.length) container.append(tsElement('p', 'ts-ports-hidden', `${hidden.length} drone port(s) sans livraison réussie sur la période, non affiché(s) : `
+                + hidden.map(port => port.name).join(', ')));
+        };
         if (!ports.length) {
-            container.append(tsElement('p', 'ts-empty', 'Aucun drone port avec des vols enregistrés.'));
+            container.append(tsElement('p', 'ts-empty', hidden.length
+                ? 'Aucun drone port avec des livraisons réussies sur la période.' : 'Aucun drone port avec des vols enregistrés.'));
+            hiddenNote();
             return;
         }
         const max = Math.max(...ports.map(port => Number(port.deliveries || 0)), 1);
@@ -9497,6 +9506,7 @@
                 card.append(tsElement('span', 'ts-port-aside', `À part : ${tsInt(port.qrf)} QRF · ${tsInt(port.controls)} vol(s) de contrôle`));
             container.append(card);
         });
+        hiddenNote();
     }
 
     // Petite courbe en barres des livraisons réussies par mois d'un drone port.
