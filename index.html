@@ -28,7 +28,7 @@
 
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=d3ba07eddf">
-    <link rel="stylesheet" href="modern-theme.css?v=a8574aefdc">
+    <link rel="stylesheet" href="modern-theme.css?v=8a96b8be4f">
     <link rel="stylesheet" href="dark-theme.css?v=5c6c497a0a">
     <link rel="stylesheet" href="motion.css?v=1251c2b346">
     <link rel="stylesheet" href="national-view.css?v=12016aaa5e">
@@ -1048,6 +1048,8 @@
 
                         <p id="postgres-drones-status" class="px-5 py-2 text-xs text-slate-600 postgres-hidden" role="status"></p>
                         <div id="drones-summary" class="dl-kpis" aria-label="Synthèse des vols en cours"></div>
+                        <!-- Ordre de priorité de livraison selon les ruptures (05-priorite-livraison.js, styles dp-* dans modern-theme.css) -->
+                        <div id="drones-priority" class="dp" aria-label="Ordre de priorité de livraison"></div>
                         <div id="drones-groups" class="dl-groups">
                             <!-- Livraisons regroupées par CSB, rempli en JS -->
                         </div>
@@ -2203,6 +2205,6 @@
     <script src="dashboard-notice.js?v=1bdc6e1598"></script>
     <script src="layout-nav.js?v=40b93e2a36"></script>
     <script src="motion.js?v=7bd162fd50"></script>
-    <script src="app-entry.js?v=f92291737f"></script>
+    <script src="app-entry.js?v=1ee7fc67aa"></script>
 </body>
 </html>

@@ -3246,7 +3246,7 @@
         const container = $(view === 'drones' ? 'drones-groups' : view === 'history' ? 'history-table-body' : 'sorties-table-body');
         const message = $(`postgres-${view}-status`);
         container.replaceChildren();
-        if (view === 'drones') { $('drones-summary').replaceChildren(); droneFilterState = null; }
+        if (view === 'drones') { $('drones-summary').replaceChildren(); $('drones-priority')?.replaceChildren(); droneFilterState = null; }
         // Historique : sorties d'avant Q.box (05-statistiques-livraison.js) et registre des clôtures, paginé côté serveur.
         if (view === 'history') {
             if (!keepLegacy) refreshLegacyDeliveries(true);
@@ -3266,6 +3266,7 @@
             const rows = view === 'sorties' ? data : data.filter(flight => flight.status === 'En vol');
             if (view === 'drones') {
                 renderDroneFlights(container, rows, csbs, view);
+                refreshDronePriority(port, csbs);
             } else {
                 for (const entry of rows) container.append(deliveryTableRow(view, entry));
                 if (!rows.length) container.append(emptyTableRow('Aucune expédition terrestre.', 7));
@@ -4224,6 +4225,167 @@
                 shipmentSaving = false;
                 controls.forEach(control => { control.disabled = false; });
             }
+        }
+    }
+
+    // ---------- Vols & Largages : ordre de priorité de livraison selon les ruptures ----------
+    // Source : dernier relevé de la campagne (qbox_planning_assessment_history, mêmes règles que l'Analyse
+    // des stocks : rupture = stock nul avec une CMM) et lignes du planning de ce relevé (qbox_list_plannings :
+    // prévu, livré, en vol, en transit). Bloc replié par défaut ; lecture seule.
+    let dronePrioritySequence = 0;
+    let dronePriorityOpen = false;
+
+    // État d'une ligne du planning pour un intrant en rupture.
+    function dronePriorityLineState(item) {
+        if (!item) return 'none';
+        const planned = BigInt(item.planned ?? 0), delivered = BigInt(item.delivered ?? 0);
+        if (planned > 0n && delivered >= planned) return 'done';
+        if (BigInt(item.in_flight ?? 0) + BigInt(item.in_transit ?? 0) > 0n) return 'flight';
+        if (delivered > 0n) return 'partial';
+        return planned > 0n ? 'todo' : 'none';
+    }
+
+    const DRONE_PRIORITY_LINE = {
+        done: {icon: 'ph-check-circle', text: 'livré selon le planning'},
+        flight: {icon: 'ph-paper-plane-tilt', text: 'colis en vol ou en transit'},
+        partial: {icon: 'ph-circle-half', text: 'livré en partie'},
+        todo: {icon: 'ph-clock', text: 'prévu, pas encore livré'},
+        none: {icon: 'ph-minus-circle', text: 'absent du planning'}
+    };
+
+    // Classement des CSB en rupture : ruptures non encore couvertes par une livraison complète, puis
+    // nombre total de ruptures, puis intrants sous le seuil, puis nom. Les CSB entièrement livrés passent en fin de liste.
+    function dronePriorityRanking(snapshot, planning, csbs) {
+        const csbInfo = new Map((csbs || []).map(csb => [csb.id, csb]));
+        const planItems = new Map(), planByCsb = new Map();
+        for (const item of planning?.items || []) {
+            planItems.set(`${item.csb_id}:${item.product_id}`, item);
+            if (!planByCsb.has(item.csb_id)) planByCsb.set(item.csb_id, []);
+            planByCsb.get(item.csb_id).push(item);
+        }
+        const groups = new Map();
+        for (const row of snapshot.rows) {
+            const status = analysisStatus(BigInt(row.stock_level ?? 0), BigInt(row.cmm ?? 0));
+            if (!groups.has(row.csb_id)) groups.set(row.csb_id, {id: row.csb_id, name: row.csb_name, district: row.district || NO_DISTRICT,
+                csb: csbInfo.get(row.csb_id), ruptures: [], under: 0});
+            const group = groups.get(row.csb_id);
+            if (status === 'rupture') {
+                const state = dronePriorityLineState(planItems.get(`${row.csb_id}:${row.product_id}`));
+                group.ruptures.push({name: row.product_name, unit: row.unit, cmm: row.cmm, state});
+            } else if (status === 'under') group.under += 1;
+        }
+        const ranked = [];
+        for (const group of groups.values()) {
+            if (!group.ruptures.length) continue;
+            const items = (planByCsb.get(group.id) || []).filter(item => BigInt(item.planned ?? 0) > 0n);
+            let planned = 0n, delivered = 0n, moving = 0n;
+            for (const item of items) {
+                const quantity = BigInt(item.planned ?? 0);
+                planned += quantity;
+                delivered += BigInt(item.delivered ?? 0) < quantity ? BigInt(item.delivered ?? 0) : quantity;
+                moving += BigInt(item.in_flight ?? 0) + BigInt(item.in_transit ?? 0);
+            }
+            const delivery = !items.length ? 'none' : delivered >= planned ? 'done' : 'progress';
+            const percent = planned > 0n ? Number(delivered * 100n / planned) : 0;
+            const open = group.ruptures.filter(rupture => rupture.state !== 'done').length;
+            group.ruptures.sort((a, b) => (a.state === 'done') - (b.state === 'done') || a.name.localeCompare(b.name, 'fr'));
+            ranked.push({...group, open, delivery, percent, moving});
+        }
+        return ranked.sort((a, b) => (a.delivery === 'done') - (b.delivery === 'done') || b.open - a.open
+            || b.ruptures.length - a.ruptures.length || b.under - a.under || String(a.name).localeCompare(String(b.name), 'fr'));
+    }
+
+    function dronePriorityBadge(entry) {
+        const [className, icon, text, title] = entry.delivery === 'done'
+            ? ['is-done', 'ph-check-circle', 'Livré', 'Toutes les quantités prévues au planning ont été livrées (vols et expéditions clôturés)']
+            : entry.delivery === 'progress'
+                ? ['is-progress', 'ph-hourglass-medium', `En cours · ${entry.percent} %`,
+                    `${entry.percent} % des quantités prévues livrées` + (entry.moving > 0n ? ` · ${number(entry.moving)} unité(s) en vol ou en transit` : '')]
+                : ['is-none', 'ph-minus-circle', 'Hors planning', 'Ce CSB n’a aucune ligne dans le planning du relevé'];
+        const badge = deliveryElement('span', `dp-badge ${className}`);
+        const glyph = deliveryElement('i', `ph ${icon}`);
+        glyph.setAttribute('aria-hidden', 'true');
+        badge.append(glyph, deliveryElement('span', '', text));
+        badge.title = title;
+        return badge;
+    }
+
+    function renderDronePriority(box, snapshot, planning, csbs) {
+        const ranked = dronePriorityRanking(snapshot, planning, csbs);
+        const done = ranked.filter(entry => entry.delivery === 'done').length;
+        const progress = ranked.filter(entry => entry.delivery === 'progress').length;
+        const details = deliveryElement('details', 'dp-panel');
+        details.open = dronePriorityOpen;
+        details.addEventListener('toggle', () => { dronePriorityOpen = details.open; });
+        const summary = deliveryElement('summary', 'dp-summary');
+        const caret = deliveryElement('i', 'ph ph-caret-right dp-caret');
+        caret.setAttribute('aria-hidden', 'true');
+        const title = deliveryElement('span', 'dp-title');
+        const icon = deliveryElement('i', 'ph ph-list-numbers');
+        icon.setAttribute('aria-hidden', 'true');
+        title.append(icon, deliveryElement('span', '', 'Ordre de priorité de livraison selon les ruptures'));
+        const counts = deliveryElement('span', 'dp-counts');
+        counts.append(deliveryElement('span', 'dp-count is-rupture', `${ranked.length} CSB en rupture`));
+        if (ranked.length) counts.append(deliveryElement('span', 'dp-count is-progress', `${progress} en cours`), deliveryElement('span', 'dp-count is-done', `${done} livré(s)`));
+        summary.append(caret, title, counts);
+        details.append(summary);
+        const body = deliveryElement('div', 'dp-body');
+        body.append(deliveryElement('p', 'dp-source', `Dernier relevé : ${snapshot.label}${planning ? '' : ' · planning introuvable : avancement non disponible'}. `
+            + 'Rupture = stock nul avec une consommation. Classement : ruptures pas encore livrées, puis nombre de ruptures, puis intrants sous le seuil ; les CSB livrés selon le planning passent en fin de liste.'));
+        if (!ranked.length) {
+            body.append(deliveryElement('p', 'dp-empty', 'Aucun CSB en rupture au dernier relevé.'));
+        } else {
+            const list = deliveryElement('ol', 'dp-list');
+            ranked.forEach((entry, index) => {
+                const item = deliveryElement('li', `dp-item${entry.delivery === 'done' ? ' is-done' : ''}`);
+                item.append(deliveryElement('span', 'dp-rank', String(index + 1)));
+                const who = deliveryElement('div', 'dp-who');
+                who.append(deliveryElement('strong', 'dp-name', entry.name));
+                const distance = Number(entry.csb?.distance_km);
+                who.append(deliveryElement('span', 'dp-meta', entry.district + (Number.isFinite(distance) && distance > 0 ? ` · ${distance.toLocaleString('fr-FR')} km` : '')));
+                const products = deliveryElement('div', 'dp-products');
+                for (const rupture of entry.ruptures) {
+                    const line = DRONE_PRIORITY_LINE[rupture.state];
+                    const chip = deliveryElement('span', `dp-product is-${rupture.state}`);
+                    const glyph = deliveryElement('i', `ph ${line.icon}`);
+                    glyph.setAttribute('aria-hidden', 'true');
+                    chip.append(glyph, deliveryElement('span', '', rupture.name));
+                    chip.title = `${rupture.name} : en rupture au relevé (CMM ${number(rupture.cmm ?? 0)} ${rupture.unit || ''}) · ${line.text}`;
+                    products.append(chip);
+                }
+                const facts = deliveryElement('div', 'dp-facts');
+                facts.append(dronePriorityBadge(entry),
+                    deliveryElement('span', 'dp-fact', `${entry.ruptures.length} rupture(s)${entry.open < entry.ruptures.length ? ` · ${entry.open} à livrer` : ''}${entry.under ? ` · ${entry.under} sous le seuil` : ''}`));
+                item.append(who, products, facts);
+                list.append(item);
+            });
+            body.append(list);
+        }
+        details.append(body);
+        box.replaceChildren(details);
+    }
+
+    // Chargé à part des vols en cours : une lecture indisponible n'empêche pas l'affichage des vols.
+    async function refreshDronePriority(port, csbs) {
+        const box = $('drones-priority'), sequence = ++dronePrioritySequence, generation = sessionGeneration;
+        if (!box) return;
+        box.replaceChildren();
+        if (!port) return;
+        const current = () => sequence === dronePrioritySequence && activeView === 'drones' && port === portSelect.value && generation === sessionGeneration;
+        try {
+            const [rows, plannings] = await Promise.all([
+                api('/rest/v1/rpc/qbox_planning_assessment_history', {selected_port: port}, true),
+                api('/rest/v1/rpc/qbox_list_plannings', {selected_port: port}, true).catch(() => [])
+            ]);
+            if (!current()) return;
+            const snapshot = analysisSnapshots(rows || []).at(-1);
+            if (!snapshot) {
+                box.append(deliveryElement('p', 'dp-unavailable', 'Ordre de priorité indisponible : aucun relevé de stock des CSB pour ce drone port.'));
+                return;
+            }
+            renderDronePriority(box, snapshot, (plannings || []).find(plan => plan.id === snapshot.planningId), csbs);
+        } catch (error) {
+            if (current()) box.append(deliveryElement('p', 'dp-unavailable', `Ordre de priorité indisponible : ${error.message}`));
         }
     }
 
