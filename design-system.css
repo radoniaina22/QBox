@@ -1,0 +1,583 @@
+/* ==========================================================================
+   Q.box — Système de design commun (« Horizon »)
+   --------------------------------------------------------------------------
+   Chargé APRÈS les feuilles propres aux écrans (national-view, delivery-stats,
+   stock-history, technical-stats, analysis) : il fixe le standard commun.
+   1. Jetons complémentaires        6. Typographie (taille minimale)
+   2. Bandeaux d'écran unifiés      7. Barre latérale
+   3. En-tête de page (qb-page-hero) 8. Composants qb-* (onglets, badges…)
+   4. En-tête supérieur & fil d'Ariane 9. Recherche rapide, confirmation, notifications
+   5. Boutons : un seul standard    10. Téléphone : barre d'accès en bas
+   Page de référence : styleguide.html (locale, non publiée).
+   Règles : couleurs en variables --qb-* uniquement ; jamais de display sur les
+   éléments pilotés par le JS (.hidden, .postgres-hidden, [hidden]) ; écran seulement.
+   ========================================================================== */
+@media screen {
+
+    /* ---------- 1. Jetons complémentaires ---------- */
+    :root {
+        --qb-warning: #d97706;
+        --qb-warning-soft: #fff4dc;
+        --qb-info: #2563eb;
+        --qb-info-soft: #e8f0fd;
+
+        /* Échelle typographique : 5 tailles, 12 px au minimum. */
+        --qb-fs-xs: .75rem;
+        --qb-fs-sm: .8125rem;
+        --qb-fs-md: .875rem;
+        --qb-fs-lg: 1rem;
+        --qb-fs-xl: 1.55rem;
+
+        /* Bandeaux */
+        --qb-hero-radius: 20px;
+        --qb-hero-shadow: 0 22px 44px -26px rgba(21, 71, 154, .85);
+        --qb-primary-grad: linear-gradient(135deg, #2466dc 0%, #1d58c9 55%, #1749ab 100%);
+        --qb-danger-grad: linear-gradient(135deg, #f43f5e 0%, #e11d48 60%, #be123c 100%);
+        --qb-success-grad: linear-gradient(135deg, #10b981 0%, #059669 60%, #047857 100%);
+        --qb-focus: 0 0 0 3px rgba(29, 88, 201, .28);
+    }
+    html.qb-dark {
+        --qb-warning: #fbbf24;
+        --qb-warning-soft: rgba(251, 191, 36, .14);
+        --qb-info: #60a5fa;
+        --qb-info-soft: rgba(96, 165, 250, .14);
+        --qb-hero-shadow: 0 22px 44px -26px rgba(0, 0, 0, .9);
+    }
+
+    /* ---------- 2. Bandeaux d'écran : une seule famille ---------- */
+    #main-app :is(#view-national, #view-statistics, #view-history, #view-technical, #view-analysis, #view-stock-history) :is(.nv-hero, .ds-hero, .ts-hero, .an-hero, .sh-hero),
+    #main-app .qb-page-hero {
+        border-radius: var(--qb-hero-radius);
+        box-shadow: var(--qb-hero-shadow);
+    }
+    #main-app :is(#view-national, #view-statistics, #view-history, #view-technical, #view-analysis, #view-stock-history) :is(.nv-hero, .ds-hero, .ts-hero, .an-hero, .sh-hero) h3,
+    #main-app .qb-page-hero h2 {
+        font-family: var(--qb-font-display);
+        font-size: var(--qb-fs-xl);
+        font-weight: 800;
+        letter-spacing: -.025em;
+        line-height: 1.15;
+    }
+    #main-app :is(#view-national, #view-statistics, #view-history, #view-technical, #view-analysis, #view-stock-history) :is(.nv-eyebrow, .ds-eyebrow, .ts-eyebrow, .an-eyebrow, .sh-eyebrow),
+    #main-app .qb-page-hero .qb-eyebrow {
+        display: inline-flex; align-items: center; gap: .4rem;
+        padding: .26rem .65rem;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .15);
+        color: rgba(255, 255, 255, .92);
+        font-size: .66rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+    }
+    #main-app :is(#view-national, #view-statistics, #view-history, #view-technical, #view-analysis, #view-stock-history) :is(.nv-hero-sub, .ds-hero-sub, .ts-hero-sub, .an-hero-sub),
+    #main-app #view-stock-history .sh-hero-text p,
+    #main-app .qb-page-hero p {
+        color: rgba(255, 255, 255, .82);
+        font-size: var(--qb-fs-sm);
+        line-height: 1.5;
+    }
+
+    /* ---------- 3. En-tête de page (écrans sans bandeau propre) ---------- */
+    #main-app .qb-page-hero {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem;
+        margin-bottom: 1.5rem;
+        padding: 1.35rem 1.6rem;
+        color: #fff;
+        background: var(--qb-hero);
+        animation: qb-rise .45s var(--qb-ease) backwards;
+    }
+    #main-app .qb-page-hero[hidden] { display: none; }
+    #main-app .qb-page-hero::before {
+        content: '';
+        position: absolute; z-index: -1;
+        right: -3.5rem; top: -7rem;
+        width: 17rem; height: 17rem;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, .18);
+        box-shadow: 0 0 0 2.2rem rgba(255, 255, 255, .05), 0 0 0 4.4rem rgba(255, 255, 255, .03);
+        pointer-events: none;
+    }
+    #main-app .qb-page-hero::after {
+        content: '';
+        position: absolute; z-index: -1;
+        left: 35%; bottom: -6rem;
+        width: 14rem; height: 14rem;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(255, 255, 255, .12), transparent 70%);
+        pointer-events: none;
+    }
+    #main-app .qb-page-hero-main { display: flex; align-items: center; gap: 1rem; min-width: 0; flex: 1 1 22rem; }
+    #main-app .qb-page-hero-icon {
+        display: grid; place-items: center; flex: none;
+        width: 3.1rem; height: 3.1rem;
+        border: 1px solid rgba(255, 255, 255, .28);
+        border-radius: 16px;
+        background: linear-gradient(145deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .08));
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 10px 24px -12px rgba(0, 0, 0, .5);
+        font-size: 1.55rem;
+    }
+    #main-app .qb-page-hero-text { min-width: 0; }
+    #main-app .qb-page-hero h2 { margin: .45rem 0 .2rem; color: #fff; }
+    #main-app .qb-page-hero p { margin: 0; max-width: 46rem; }
+    #main-app .qb-page-hero-site {
+        display: flex; flex-direction: column; align-items: flex-end; gap: .15rem;
+        padding: .65rem .95rem;
+        border: 1px solid rgba(255, 255, 255, .24);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, .1);
+        backdrop-filter: blur(6px);
+        text-align: right;
+    }
+    #main-app .qb-page-hero-site span { color: rgba(255, 255, 255, .72); font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    #main-app .qb-page-hero-site strong { color: #fff; font-family: var(--qb-font-display); font-size: .95rem; font-weight: 800; }
+    #main-app .qb-page-hero-site:empty { display: none; }
+
+    /* ---------- 4. En-tête supérieur : fil d'Ariane et outils ---------- */
+    html #main-app > main > header { gap: 1rem; }
+    html #main-app > main > header > div:first-of-type { min-width: 0; }
+    #qb-breadcrumb {
+        display: flex; align-items: center; gap: .35rem;
+        margin: 0 0 .1rem;
+        color: var(--qb-faint);
+        font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    }
+    #qb-breadcrumb:empty { display: none; }
+    #qb-breadcrumb i { font-size: .7rem; }
+    .qb-header-title { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+    .qb-header-title #page-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+    .qb-header-tools { display: flex; align-items: center; gap: .6rem; margin-left: auto; }
+    html #main-app > main > header .qb-header-tools .qb-theme-toggle { margin-left: 0; }
+    html #main-app > main > header button.qb-search-trigger {
+        display: inline-flex; align-items: center; gap: .55rem;
+        min-width: 15rem; height: 2.3rem; padding: 0 .55rem 0 .8rem;
+        border: 1px solid var(--qb-line);
+        border-radius: 11px;
+        background: var(--qb-surface-2);
+        color: var(--qb-muted);
+        font-size: .78rem; font-weight: 500;
+        box-shadow: var(--qb-shadow-xs);
+        cursor: pointer;
+        transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+    }
+    html #main-app > main > header button.qb-search-trigger:hover { border-color: var(--qb-primary-line); background: var(--qb-surface); box-shadow: var(--qb-shadow-sm); }
+    .qb-search-trigger i { color: var(--qb-primary); font-size: 1rem; }
+    .qb-search-trigger span { flex: 1; text-align: left; }
+    .qb-kbd {
+        display: inline-flex; align-items: center;
+        padding: .1rem .4rem;
+        border: 1px solid var(--qb-line-strong);
+        border-bottom-width: 2px;
+        border-radius: 6px;
+        background: var(--qb-surface);
+        color: var(--qb-muted);
+        font: 700 .62rem/1.4 var(--qb-font-mono, ui-monospace, monospace);
+    }
+
+    /* ---------- 5. Boutons : un seul standard ---------- */
+    /* Principal : bleu (création, enregistrement, validation). L'ambre reste la couleur de la marque (logo). */
+    html :is(#main-app .tab-content, .modal-box) button:is(.bg-slate-900, .bg-amber-400, .bg-amber-500):not(.nav-item),
+    .qb-btn-primary {
+        border: 0;
+        background: var(--qb-primary-grad);
+        color: #fff;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, .25) inset, 0 8px 18px -10px rgba(29, 88, 201, .9);
+        transition: filter .15s ease, box-shadow .15s ease, transform .15s var(--qb-ease);
+    }
+    html :is(#main-app .tab-content, .modal-box) button:is(.bg-slate-900, .bg-amber-400, .bg-amber-500):not(.nav-item):hover:not(:disabled),
+    .qb-btn-primary:hover:not(:disabled) {
+        background: var(--qb-primary-grad);
+        filter: brightness(1.07);
+        box-shadow: 0 1px 0 rgba(255, 255, 255, .25) inset, 0 12px 22px -10px rgba(29, 88, 201, .95);
+    }
+    html :is(#main-app .tab-content, .modal-box) button:is(.bg-slate-900, .bg-amber-400, .bg-amber-500):not(.nav-item) i { color: inherit; }
+    /* Danger : rouge (quarantaine, destruction, suppression). */
+    html :is(#main-app .tab-content, .modal-box) button:is(.bg-rose-600, .bg-rose-700, .bg-red-600),
+    .qb-btn-danger {
+        border: 0;
+        background: var(--qb-danger-grad);
+        color: #fff;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, .2) inset, 0 8px 18px -10px rgba(225, 29, 72, .9);
+    }
+    html :is(#main-app .tab-content, .modal-box) button:is(.bg-rose-600, .bg-rose-700, .bg-red-600):hover:not(:disabled),
+    .qb-btn-danger:hover:not(:disabled) { background: var(--qb-danger-grad); filter: brightness(1.07); }
+    /* Danger discret (contour). */
+    html :is(#main-app .tab-content, .modal-box) button.bg-rose-50 {
+        border: 1px solid color-mix(in srgb, var(--qb-danger) 35%, transparent);
+        background: var(--qb-danger-soft);
+        color: var(--qb-danger);
+    }
+    /* Succès : vert (clôture, validation finale). */
+    html :is(#main-app .tab-content, .modal-box) button:is(.bg-emerald-600, .bg-emerald-700, .bg-green-600),
+    .qb-btn-success {
+        border: 0;
+        background: var(--qb-success-grad);
+        color: #fff;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, .2) inset, 0 8px 18px -10px rgba(5, 150, 105, .9);
+    }
+    html :is(#main-app .tab-content, .modal-box) button:is(.bg-emerald-600, .bg-emerald-700, .bg-green-600):hover:not(:disabled),
+    .qb-btn-success:hover:not(:disabled) { background: var(--qb-success-grad); filter: brightness(1.07); }
+    /* Secondaire : contour (déjà dans modern-theme.css) ; variante gris foncé alignée dessus. */
+    html :is(#main-app .tab-content, .modal-box) button:is(.bg-slate-200, .bg-slate-800):not(.nav-item),
+    .qb-btn-secondary {
+        border: 1px solid var(--qb-line-strong);
+        background: var(--qb-surface);
+        color: var(--qb-text-2);
+        box-shadow: var(--qb-shadow-xs);
+    }
+    html :is(#main-app .tab-content, .modal-box) button:is(.bg-slate-200, .bg-slate-800):not(.nav-item):hover:not(:disabled),
+    .qb-btn-secondary:hover:not(:disabled) { border-color: var(--qb-primary-line); background: var(--qb-primary-soft); color: var(--qb-primary-ink); }
+    /* Taille commune : hauteur 2.25rem minimum, texte 12 px gras. */
+    html :is(#main-app .tab-content, .modal-box) button:is(.px-3, .px-3\.5, .px-4):is(.py-2, .py-1\.5, .py-2\.5):not(.nav-item) {
+        min-height: 2.25rem;
+        font-size: var(--qb-fs-xs);
+        font-weight: 700;
+        letter-spacing: .005em;
+    }
+    .qb-btn-primary, .qb-btn-danger, .qb-btn-success, .qb-btn-secondary {
+        display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+        min-height: 2.35rem; padding: 0 1rem;
+        border-radius: 10px;
+        font-size: var(--qb-fs-xs); font-weight: 700;
+        cursor: pointer;
+    }
+    :is(.qb-btn-primary, .qb-btn-danger, .qb-btn-success, .qb-btn-secondary):disabled { cursor: not-allowed; opacity: .55; }
+    :is(.qb-btn-primary, .qb-btn-danger, .qb-btn-success, .qb-btn-secondary):focus-visible { outline: 2px solid var(--qb-primary); outline-offset: 2px; }
+
+    /* ---------- 6. Typographie : 12 px au minimum dans les écrans ---------- */
+    html #main-app > main .text-\[10px\],
+    html #main-app > main .text-\[11px\],
+    html .modal-box .text-\[10px\],
+    html .modal-box .text-\[11px\] { font-size: var(--qb-fs-xs); }
+    html #main-app > main :is(h3.text-sm, h3.text-xs) { letter-spacing: -.01em; }
+    html #main-app > main .tab-content p.text-xs.text-slate-500 { line-height: 1.55; }
+
+    /* Cartes : en-tête plus net, même rythme partout. */
+    html #main-app .tab-content > .bg-white:is(.rounded-2xl, .rounded-xl),
+    html #main-app .tab-content > div > .bg-white.rounded-2xl { transition: box-shadow .2s ease; }
+    html #main-app .tab-content .bg-white.rounded-2xl > .p-5.border-b:first-child h3 { display: flex; align-items: center; gap: .5rem; }
+    html #main-app .tab-content .bg-white.rounded-2xl > .p-5.border-b:first-child h3::before {
+        content: '';
+        flex: none;
+        width: .3rem; height: 1.05rem;
+        border-radius: 999px;
+        background: linear-gradient(180deg, var(--qb-primary), var(--qb-teal));
+    }
+    /* Tableaux : lignes alternées discrètes et chiffres alignés. */
+    html #main-app .tab-content table tbody tr:nth-child(even):not(:hover) { background-color: color-mix(in srgb, var(--qb-surface-2) 60%, transparent); }
+    html #main-app .tab-content table td.text-right,
+    html #main-app .tab-content table td.font-mono { font-variant-numeric: tabular-nums; }
+
+    /* Erreur du tableau de bord : le message lui-même est le bandeau (status-messages.css). */
+    html #view-dashboard > #postgres-dashboard-notice.qb-notice-error { display: block; padding: 0; border: 0; background: none; box-shadow: none; }
+    html #view-dashboard > #postgres-dashboard-notice.qb-notice-error::before { content: none; }
+    html #view-dashboard > #postgres-dashboard-notice.qb-notice-error #postgres-dashboard-status { margin: 0 !important; }
+
+    /* ---------- 7. Barre latérale : icônes d'une seule couleur ---------- */
+    html .sidebar-nav .nav-item i:first-child { color: var(--qb-side-muted); transition: color .15s ease, transform .2s var(--qb-ease); }
+    html .sidebar-nav .nav-item:hover i:first-child { color: #fff; transform: scale(1.08); }
+    html .sidebar-nav .nav-item.bg-amber-400 i:first-child { color: var(--qb-primary); }
+    html .sidebar-nav .sidebar-label {
+        margin: 1rem .75rem .35rem;
+        color: var(--qb-side-muted);
+        font-size: .6rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+        opacity: .75;
+    }
+    html .sidebar-nav .sidebar-label:first-child { margin-top: .25rem; }
+
+    /* ---------- 8. Composants qb-* ---------- */
+    .qb-tabs {
+        display: flex; gap: .3rem;
+        overflow-x: auto;
+        padding: .35rem;
+        border: 1px solid var(--qb-line);
+        border-radius: 16px;
+        background: var(--qb-surface);
+        box-shadow: var(--qb-shadow-sm);
+        scrollbar-width: none;
+    }
+    .qb-tab {
+        display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: .45rem;
+        min-height: 2.5rem; padding: .45rem 1rem;
+        border: 0; border-radius: 12px;
+        background: transparent;
+        color: var(--qb-muted);
+        font-size: .76rem; font-weight: 700; white-space: nowrap;
+        cursor: pointer;
+    }
+    .qb-tab:hover { background: var(--qb-surface-2); color: var(--qb-text); }
+    .qb-tab.is-active { background: var(--qb-hero); color: #fff; box-shadow: 0 10px 22px -12px rgba(21, 71, 154, .9); }
+
+    .qb-badge {
+        --c: var(--qb-muted);
+        display: inline-flex; align-items: center; gap: .35rem;
+        padding: .2rem .6rem;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--c) 13%, transparent);
+        color: var(--c);
+        font-size: .68rem; font-weight: 700; white-space: nowrap;
+    }
+    .qb-badge::before { content: ''; width: .42rem; height: .42rem; border-radius: 50%; background: currentColor; }
+    .qb-badge-success { --c: var(--qb-success); }
+    .qb-badge-warning { --c: var(--qb-warning); }
+    .qb-badge-danger { --c: var(--qb-danger); }
+    .qb-badge-info { --c: var(--qb-info); }
+
+    .qb-card {
+        padding: 1.15rem 1.2rem;
+        border: 1px solid var(--qb-line);
+        border-radius: var(--qb-radius-lg);
+        background: var(--qb-surface);
+        box-shadow: var(--qb-shadow-sm);
+    }
+    .qb-empty {
+        display: grid; place-items: center; gap: .5rem;
+        padding: 2.5rem 1rem;
+        border: 1px dashed var(--qb-line-strong);
+        border-radius: var(--qb-radius-lg);
+        color: var(--qb-muted);
+        font-size: var(--qb-fs-sm);
+        text-align: center;
+    }
+    .qb-empty i { color: var(--qb-faint); font-size: 2rem; }
+
+    /* ---------- 9. Recherche rapide, confirmation, notifications ---------- */
+    .qb-overlay {
+        position: fixed; inset: 0; z-index: 80;
+        display: grid; place-items: start center;
+        padding: 12vh 1rem 1rem;
+        background: rgba(11, 36, 73, .45);
+        -webkit-backdrop-filter: blur(5px);
+                backdrop-filter: blur(5px);
+        animation: qb-fade .18s ease;
+    }
+    .qb-overlay[hidden] { display: none; }
+    .qb-overlay-center { place-items: center; padding-top: 1rem; }
+    .qb-dialog {
+        width: min(36rem, 100%);
+        overflow: hidden;
+        border: 1px solid var(--qb-line);
+        border-radius: 20px;
+        background: var(--qb-surface);
+        box-shadow: var(--qb-shadow-lg);
+        color: var(--qb-text);
+        animation: qb-pop .24s var(--qb-ease);
+    }
+    /* Recherche rapide */
+    .qb-palette-search {
+        display: flex; align-items: center; gap: .7rem;
+        padding: .95rem 1.15rem;
+        border-bottom: 1px solid var(--qb-line);
+    }
+    .qb-palette-search i { color: var(--qb-primary); font-size: 1.25rem; }
+    .qb-palette-search input {
+        flex: 1; min-width: 0;
+        border: 0; outline: none;
+        background: transparent;
+        color: var(--qb-text);
+        font-size: .95rem;
+    }
+    .qb-palette-list { max-height: min(26rem, 55vh); overflow-y: auto; margin: 0; padding: .45rem; list-style: none; }
+    .qb-palette-group { padding: .7rem .75rem .3rem; color: var(--qb-faint); font-size: .62rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .qb-palette-item {
+        display: flex; align-items: center; gap: .75rem;
+        padding: .6rem .75rem;
+        border-radius: 12px;
+        color: var(--qb-text-2);
+        font-size: .82rem; font-weight: 600;
+        cursor: pointer;
+    }
+    .qb-palette-item i {
+        display: grid; place-items: center;
+        width: 2rem; height: 2rem;
+        border-radius: 10px;
+        background: var(--qb-primary-soft);
+        color: var(--qb-primary-ink);
+        font-size: 1.05rem;
+    }
+    .qb-palette-item small { margin-left: auto; color: var(--qb-faint); font-size: .68rem; font-weight: 600; }
+    .qb-palette-item[aria-selected="true"] { background: var(--qb-primary-soft); color: var(--qb-text); }
+    .qb-palette-item[aria-selected="true"] i { background: var(--qb-primary); color: #fff; }
+    .qb-palette-empty { padding: 2rem 1rem; color: var(--qb-muted); font-size: .8rem; text-align: center; }
+    .qb-palette-foot {
+        display: flex; flex-wrap: wrap; gap: .9rem;
+        padding: .6rem 1.15rem;
+        border-top: 1px solid var(--qb-line);
+        background: var(--qb-surface-2);
+        color: var(--qb-muted);
+        font-size: .68rem;
+    }
+    .qb-palette-foot span { display: inline-flex; align-items: center; gap: .3rem; }
+    /* Confirmation */
+    .qb-confirm { width: min(28rem, 100%); }
+    .qb-confirm-body { display: flex; gap: 1rem; padding: 1.4rem 1.4rem 1.1rem; }
+    .qb-confirm-icon {
+        --c: var(--qb-primary);
+        display: grid; place-items: center; flex: none;
+        width: 2.8rem; height: 2.8rem;
+        border-radius: 14px;
+        background: color-mix(in srgb, var(--c) 13%, transparent);
+        color: var(--c);
+        font-size: 1.4rem;
+    }
+    .qb-confirm[data-tone="danger"] .qb-confirm-icon { --c: var(--qb-danger); }
+    .qb-confirm h2 { margin: .1rem 0 .35rem; color: var(--qb-text); font-family: var(--qb-font-display); font-size: 1.02rem; font-weight: 800; }
+    .qb-confirm p { margin: 0; color: var(--qb-text-2); font-size: .82rem; line-height: 1.55; white-space: pre-line; }
+    .qb-confirm-actions {
+        display: flex; justify-content: flex-end; gap: .55rem;
+        padding: .85rem 1.4rem;
+        border-top: 1px solid var(--qb-line);
+        background: var(--qb-surface-2);
+    }
+    /* Notifications */
+    .qb-toasts {
+        position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90;
+        display: grid; gap: .55rem;
+        width: min(24rem, calc(100vw - 2.5rem));
+        pointer-events: none;
+    }
+    .qb-toast {
+        --c: var(--qb-success);
+        display: flex; align-items: flex-start; gap: .7rem;
+        padding: .8rem .95rem;
+        border: 1px solid var(--qb-line);
+        border-radius: 14px;
+        background: var(--qb-surface);
+        box-shadow: var(--qb-shadow-lg), inset 4px 0 0 var(--c);
+        color: var(--qb-text);
+        font-size: .8rem; font-weight: 600; line-height: 1.45;
+        pointer-events: auto;
+        animation: qb-toast-in .3s var(--qb-ease);
+    }
+    .qb-toast.is-leaving { animation: qb-toast-out .25s ease forwards; }
+    .qb-toast i { flex: none; color: var(--c); font-size: 1.2rem; }
+    .qb-toast-error { --c: var(--qb-danger); }
+    .qb-toast-info { --c: var(--qb-info); }
+
+    /* Centre de tâches « À faire » (en-tête) */
+    .qb-tasks { position: relative; }
+    html #main-app > main > header button.qb-tasks-trigger {
+        position: relative;
+        display: inline-flex; align-items: center; gap: .45rem;
+        height: 2.3rem; padding: 0 .85rem;
+        border: 1px solid var(--qb-line);
+        border-radius: 11px;
+        background: var(--qb-surface);
+        color: var(--qb-text-2);
+        font-size: .78rem; font-weight: 700;
+        box-shadow: var(--qb-shadow-xs);
+        cursor: pointer;
+    }
+    html #main-app > main > header button.qb-tasks-trigger:hover,
+    html #main-app > main > header button.qb-tasks-trigger[aria-expanded="true"] { border-color: var(--qb-primary-line); background: var(--qb-primary-soft); color: var(--qb-primary-ink); }
+    .qb-tasks-trigger i { color: var(--qb-primary); font-size: 1.05rem; }
+    .qb-tasks-count {
+        display: inline-grid; place-items: center;
+        min-width: 1.3rem; height: 1.3rem; padding: 0 .35rem;
+        border-radius: 999px;
+        background: var(--qb-warning);
+        color: #fff;
+        font-size: .66rem; font-weight: 800;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--qb-warning) 22%, transparent);
+    }
+    .qb-tasks-count[hidden] { display: none; }
+    .qb-tasks-count.is-urgent { background: var(--qb-danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--qb-danger) 22%, transparent); animation: qb-pulse 2s ease-in-out infinite; }
+    .qb-tasks-panel {
+        position: absolute; top: calc(100% + .55rem); right: 0; z-index: 70;
+        width: min(25rem, calc(100vw - 2rem));
+        overflow: hidden;
+        border: 1px solid var(--qb-line);
+        border-radius: 18px;
+        background: var(--qb-surface);
+        box-shadow: var(--qb-shadow-lg);
+        animation: qb-pop .2s var(--qb-ease);
+    }
+    .qb-tasks-panel[hidden] { display: none; }
+    .qb-tasks-head {
+        display: flex; align-items: baseline; justify-content: space-between; gap: .5rem;
+        padding: .9rem 1.05rem .75rem;
+        border-bottom: 1px solid var(--qb-line);
+        background: linear-gradient(180deg, var(--qb-primary-soft), var(--qb-surface));
+    }
+    .qb-tasks-head strong { color: var(--qb-text); font-family: var(--qb-font-display); font-size: .92rem; font-weight: 800; }
+    .qb-tasks-head span { color: var(--qb-muted); font-size: .68rem; font-weight: 600; }
+    .qb-tasks-list { display: grid; gap: .35rem; max-height: 60vh; overflow-y: auto; margin: 0; padding: .55rem; list-style: none; }
+    html #main-app > main > header .qb-tasks-list button.qb-task {
+        --c: var(--qb-info);
+        display: flex; align-items: center; gap: .75rem;
+        width: 100%; padding: .7rem .75rem;
+        border: 1px solid transparent;
+        border-radius: 13px;
+        background: transparent;
+        color: var(--qb-text);
+        text-align: left;
+        cursor: pointer;
+        transition: background-color .15s ease, border-color .15s ease;
+    }
+    html #main-app > main > header .qb-tasks-list button.qb-task:hover,
+    html #main-app > main > header .qb-tasks-list button.qb-task:focus-visible { border-color: color-mix(in srgb, var(--c) 30%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); outline: none; }
+    .qb-task-danger { --c: var(--qb-danger) !important; }
+    .qb-task-warning { --c: var(--qb-warning) !important; }
+    .qb-task-icon {
+        display: grid; place-items: center; flex: none;
+        width: 2.3rem; height: 2.3rem;
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--c) 14%, transparent);
+        color: var(--c);
+        font-size: 1.15rem;
+    }
+    .qb-task-body { display: grid; gap: .1rem; flex: 1; min-width: 0; }
+    .qb-task-body strong { font-size: .8rem; font-weight: 700; }
+    .qb-task-body small { color: var(--qb-muted); font-size: .7rem; line-height: 1.4; }
+    .qb-task-go { flex: none; color: var(--c); font-size: .7rem; font-weight: 800; }
+    .qb-tasks-empty { display: flex; align-items: center; gap: .7rem; padding: 1rem .85rem; color: var(--qb-muted); font-size: .76rem; line-height: 1.5; }
+    .qb-tasks-empty i { color: var(--qb-success); font-size: 1.5rem; }
+    @keyframes qb-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--qb-danger) 10%, transparent); } }
+
+    /* ---------- 10. Téléphone : barre d'accès en bas ---------- */
+    .qb-bottom-bar { display: none; }
+    @media (max-width: 899px) {
+        html.qb-has-session .qb-bottom-bar {
+            position: fixed; left: .75rem; right: .75rem; bottom: .75rem; z-index: 60;
+            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem;
+            padding: .35rem;
+            border: 1px solid var(--qb-line);
+            border-radius: 18px;
+            background: color-mix(in srgb, var(--qb-surface) 92%, transparent);
+            -webkit-backdrop-filter: blur(12px);
+                    backdrop-filter: blur(12px);
+            box-shadow: var(--qb-shadow-lg);
+        }
+        .qb-bottom-bar button {
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem;
+            min-height: 3rem;
+            border: 0; border-radius: 13px;
+            background: transparent;
+            color: var(--qb-muted);
+            font-size: .64rem; font-weight: 700;
+        }
+        .qb-bottom-bar button i { font-size: 1.3rem; }
+        .qb-bottom-bar button.is-active { background: var(--qb-primary-soft); color: var(--qb-primary-ink); }
+        html.qb-has-session #main-app > main > div.overflow-y-auto { padding-bottom: 6rem; }
+        /* Zones tactiles : 44 px minimum. */
+        html #main-app > main .tab-content button:not(.nav-item) { min-height: 2.75rem; }
+        html #main-app > main .tab-content :is(input:not([type="checkbox"]):not([type="radio"]), select) { min-height: 2.75rem; font-size: 16px; }
+        html #main-app > main > header button.qb-search-trigger { min-width: 0; width: 2.5rem; padding: 0; justify-content: center; }
+        html #main-app > main > header button.qb-search-trigger :is(span, .qb-kbd) { display: none; }
+        .qb-tasks-label { display: none; }
+        .qb-toasts { bottom: 5.5rem; }
+        #main-app .qb-page-hero { padding: 1.1rem; }
+        #main-app .qb-page-hero-site { align-items: flex-start; text-align: left; }
+        #qb-breadcrumb { display: none; }
+    }
+
+    @keyframes qb-rise { from { opacity: 0; transform: translateY(8px); } }
+    @keyframes qb-fade { from { opacity: 0; } }
+    @keyframes qb-pop { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+    @keyframes qb-toast-in { from { opacity: 0; transform: translateY(12px) scale(.97); } }
+    @keyframes qb-toast-out { to { opacity: 0; transform: translateX(24px); } }
+
+    @media (prefers-reduced-motion: reduce) {
+        #main-app .qb-page-hero, .qb-overlay, .qb-dialog, .qb-toast { animation: none; }
+    }
+}

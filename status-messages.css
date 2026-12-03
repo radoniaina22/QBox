@@ -1,0 +1,141 @@
+/* ==========================================================================
+   Q.box — messages d'état communs (toutes les pages, y compris admin-local.html)
+   Le ton (data-qb-tone) est posé par status-messages.js d'après le texte :
+   error · warning · success · loading · info · neutral.
+   Les !important l'emportent sur les styles propres aux écrans (classes Tailwind
+   text-rose-700, .sh-status, .ds-status…) sans toucher à leur affichage
+   (display reste celui de l'écran : un message masqué reste masqué).
+   Écran seulement : à l'impression, les messages gardent leur style d'origine.
+   ========================================================================== */
+@media screen {
+    [data-qb-tone] {
+        --qbs-c: #2563eb;
+        --qbs-ink: #1e3a8a;
+        --qbs-icon: 'i';
+        position: relative;
+        box-sizing: border-box;
+        min-height: 2.35rem;
+        margin-top: .5rem !important;
+        margin-bottom: .25rem !important;
+        padding: .55rem .85rem .55rem 2.6rem !important;
+        border: 1px solid color-mix(in srgb, var(--qbs-c) 26%, transparent) !important;
+        border-radius: 12px !important;
+        background: linear-gradient(90deg, color-mix(in srgb, var(--qbs-c) 12%, transparent), color-mix(in srgb, var(--qbs-c) 5%, transparent)) !important;
+        box-shadow: inset 3px 0 0 var(--qbs-c), 0 6px 16px -14px var(--qbs-c);
+        color: var(--qbs-ink) !important;
+        font-size: .74rem !important;
+        font-weight: 600 !important;
+        line-height: 1.45 !important;
+        text-align: left !important;
+        text-shadow: none !important;
+        overflow-wrap: anywhere;
+    }
+    /* Pastille d'icône : glyphe texte, sans police d'icônes (admin-local n'en charge pas). */
+    [data-qb-tone]::before {
+        content: var(--qbs-icon);
+        position: absolute;
+        top: .55rem; left: .7rem;
+        display: grid; place-items: center;
+        width: 1.3rem; height: 1.3rem;
+        border-radius: 50%;
+        background: var(--qbs-c);
+        color: #fff;
+        font: 800 .72rem/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--qbs-c) 18%, transparent);
+    }
+    [data-qb-tone="error"]   { --qbs-c: #dc2626; --qbs-ink: #991b1b; --qbs-icon: '!'; }
+    [data-qb-tone="warning"] { --qbs-c: #d97706; --qbs-ink: #92400e; --qbs-icon: '!'; }
+    [data-qb-tone="success"] { --qbs-c: #059669; --qbs-ink: #065f46; --qbs-icon: '\2713'; }
+    [data-qb-tone="info"]    { --qbs-c: #2563eb; --qbs-ink: #1e3a8a; --qbs-icon: 'i'; }
+    /* Avertissement : losange (carré tourné) et point d'exclamation par-dessus. */
+    [data-qb-tone="warning"]::before { content: ''; border-radius: 5px; transform: rotate(45deg) scale(.82); }
+    [data-qb-tone="warning"]::after {
+        content: '!';
+        position: absolute; top: .55rem; left: .7rem;
+        display: grid; place-items: center;
+        width: 1.3rem; height: 1.3rem;
+        color: #fff;
+        font: 800 .72rem/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+
+    /* Chargement : anneau qui tourne, ton bleu. */
+    [data-qb-tone="loading"] { --qbs-c: #2563eb; --qbs-ink: #1e40af; }
+    [data-qb-tone="loading"]::before {
+        content: '';
+        width: .95rem; height: .95rem;
+        margin: .175rem;
+        border: 2px solid color-mix(in srgb, var(--qbs-c) 25%, transparent);
+        border-top-color: var(--qbs-c);
+        background: transparent;
+        box-shadow: none;
+        animation: qb-status-spin .8s linear infinite;
+    }
+
+    /* Mention discrète (« 12 port(s) · Actualisé le … ») : pas de bandeau. */
+    [data-qb-tone="neutral"] {
+        --qbs-c: #64748b;
+        min-height: 0;
+        padding: .15rem 0 .15rem 1.05rem !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: none !important;
+        box-shadow: none;
+        color: var(--qb-muted, #64748b) !important;
+        font-weight: 500 !important;
+        font-size: .7rem !important;
+    }
+    [data-qb-tone="neutral"]::before {
+        content: '';
+        top: .5rem; left: .15rem;
+        width: .42rem; height: .42rem;
+        background: #22c55e;
+        box-shadow: 0 0 0 3px rgba(34, 197, 94, .18);
+    }
+    /* Statuts alignés par une marge horizontale Tailwind : le bandeau garde l'alignement. */
+    [data-qb-tone]:not([data-qb-tone="neutral"]):is(.px-4) { margin-left: 1rem !important; margin-right: 1rem !important; }
+    [data-qb-tone]:not([data-qb-tone="neutral"]):is(.px-5) { margin-left: 1.25rem !important; margin-right: 1.25rem !important; }
+    [data-qb-tone="neutral"]:is(.px-4) { margin-left: 1rem !important; }
+    [data-qb-tone="neutral"]:is(.px-5) { margin-left: 1.25rem !important; }
+
+    /* Statuts posés sur un bandeau coloré (Analyse, Statistiques) : verre dépoli. */
+    :is(#analysis-status, #delivery-stats-status)[data-qb-tone] {
+        border-color: rgba(255, 255, 255, .28) !important;
+        background: rgba(255, 255, 255, .14) !important;
+        box-shadow: inset 3px 0 0 var(--qbs-c);
+        color: #fff !important;
+        backdrop-filter: blur(6px);
+    }
+    :is(#analysis-status, #delivery-stats-status)[data-qb-tone="error"] { --qbs-c: #fb7185; }
+    :is(#analysis-status, #delivery-stats-status)[data-qb-tone="warning"] { --qbs-c: #fbbf24; }
+    :is(#analysis-status, #delivery-stats-status)[data-qb-tone="success"] { --qbs-c: #34d399; }
+    :is(#analysis-status, #delivery-stats-status)[data-qb-tone="info"],
+    :is(#analysis-status, #delivery-stats-status)[data-qb-tone="loading"] { --qbs-c: #bfdbfe; }
+    :is(#analysis-status, #delivery-stats-status)[data-qb-tone="neutral"] { background: none !important; color: rgba(255, 255, 255, .85) !important; }
+    :is(#analysis-status, #delivery-stats-status)[data-qb-tone="loading"]::before { border-color: rgba(255, 255, 255, .3); border-top-color: #fff; }
+
+    /* Message en ligne dans un en-tête (rapport mensuel des vols) : compact, aligné à droite. */
+    span[data-qb-tone] { display: inline-block; }
+    #flight-report-status[data-qb-tone] { margin-left: auto !important; text-align: left !important; }
+
+    /* Mode sombre (application et gestion des comptes). */
+    html.qb-dark [data-qb-tone] { box-shadow: inset 3px 0 0 var(--qbs-c); }
+    html.qb-dark [data-qb-tone="error"]   { --qbs-c: #f43f5e; --qbs-ink: #fecdd3; }
+    html.qb-dark [data-qb-tone="warning"] { --qbs-c: #f59e0b; --qbs-ink: #fde68a; }
+    html.qb-dark [data-qb-tone="success"] { --qbs-c: #10b981; --qbs-ink: #a7f3d0; }
+    html.qb-dark [data-qb-tone="info"],
+    html.qb-dark [data-qb-tone="loading"] { --qbs-c: #3b82f6; --qbs-ink: #bfdbfe; }
+    html.qb-dark [data-qb-tone="neutral"] { box-shadow: none; color: var(--qb-muted, #94a3b8) !important; }
+
+    /* Apparition douce à chaque nouveau message. */
+    .qb-status-enter { animation: qb-status-in .32s cubic-bezier(.2, .8, .2, 1); }
+    [data-qb-tone="error"].qb-status-enter { animation: qb-status-in .32s cubic-bezier(.2, .8, .2, 1), qb-status-nudge .4s .1s ease; }
+
+    @keyframes qb-status-in { from { opacity: 0; transform: translateY(-4px); } }
+    @keyframes qb-status-nudge { 25% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 75% { transform: translateX(-1px); } }
+    @keyframes qb-status-spin { to { transform: rotate(360deg); } }
+
+    @media (prefers-reduced-motion: reduce) {
+        .qb-status-enter, [data-qb-tone="error"].qb-status-enter { animation: none; }
+        [data-qb-tone="loading"]::before { animation-duration: 2.4s; }
+    }
+}

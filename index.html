@@ -28,15 +28,17 @@
 
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css?v=c5f083e4b8">
-    <link rel="stylesheet" href="modern-theme.css?v=8a96b8be4f">
+    <link rel="stylesheet" href="modern-theme.css?v=18e464a975">
     <link rel="stylesheet" href="dark-theme.css?v=f7a9404307">
     <link rel="stylesheet" href="motion.css?v=1251c2b346">
     <link rel="stylesheet" href="national-view.css?v=12016aaa5e">
     <link rel="stylesheet" href="logistics-report.css?v=2e0cfd87ed">
     <link rel="stylesheet" href="delivery-stats.css?v=4a71ffc900">
-    <link rel="stylesheet" href="stock-history.css?v=9af34fe94c">
+    <link rel="stylesheet" href="stock-history.css?v=9f83577603">
     <link rel="stylesheet" href="technical-stats.css?v=c52ea671bb">
     <link rel="stylesheet" href="analysis.css?v=8832e4efc8">
+    <link rel="stylesheet" href="design-system.css?v=1c345ce32b">
+    <link rel="stylesheet" href="status-messages.css?v=d1d2dc85ed">
     <!-- Tailwind compilé (npm run build:assets), chargé en dernier comme l'ancien CDN -->
     <link rel="stylesheet" href="tailwind.css?v=33eba37559">
     <script src="theme-toggle.js?v=f439f0b4ec"></script>
@@ -166,6 +168,7 @@
 
             <!-- Navigation Links -->
             <nav aria-label="Navigation principale" class="sidebar-nav flex-1 overflow-y-auto p-3">
+                <p class="sidebar-label">Pilotage</p>
                 <button id="nav-dashboard" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-semibold transition-all bg-amber-400 text-slate-950">
                     <i class="ph ph-chart-polar text-base mr-3 shrink-0"></i>
                     <span>Tableau de Bord</span>
@@ -174,54 +177,44 @@
                     <i class="ph ph-globe-hemisphere-east text-base mr-3 shrink-0"></i>
                     <span>Vue nationale</span>
                 </button>
-                <button id="nav-statistics" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
-                    <i class="ph ph-chart-bar text-base mr-3 shrink-0"></i>
-                    <span>Statistiques</span>
-                </button>
-                <button id="nav-technical" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
-                    <i class="ph ph-airplane-tilt text-base mr-3 shrink-0"></i>
-                    <span>Statistiques techniques</span>
-                </button>
-                <button id="nav-analysis" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
-                    <i class="ph ph-chart-pie-slice text-base mr-3 shrink-0"></i>
-                    <span>Analyse</span>
-                </button>
+
+                <p class="sidebar-label">Travail quotidien</p>
                 <details class="sidebar-group">
                     <summary>
-                        <i class="ph ph-package" aria-hidden="true"></i>
-                        <span>Stocks & rapports</span>
+                        <i class="ph ph-paper-plane-tilt" aria-hidden="true"></i>
+                        <span>Opérations</span>
                         <i class="ph ph-caret-down sidebar-chevron" aria-hidden="true"></i>
                     </summary>
                     <div class="space-y-1">
-                        <button id="nav-stocks" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-package text-base mr-3 shrink-0 text-amber-400"></i>
-                            <span class="flex-1 text-left">Stock & Lots (FEFO)</span>
+                        <button id="nav-drones" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-navigation-arrow text-base mr-3 shrink-0 text-cyan-400"></i>
+                            <span class="flex-1 text-left">Vols & largages</span>
                         </button>
-                        <button id="nav-inventory" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-clipboard-text text-base mr-3 shrink-0 text-amber-400"></i>
-                            <span>Inventaire physique</span>
+                        <button id="nav-sorties" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-truck text-base mr-3 shrink-0 text-amber-300"></i>
+                            <span>Expéditions terrestres</span>
                         </button>
-                        <button id="nav-stock-history" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-clock-counter-clockwise text-base mr-3 shrink-0 text-sky-400"></i><span>Historique des stocks</span>
-                        </button>
-                        <button id="nav-logistics-report" type="button" class="nav-item postgres-hidden w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-chart-bar text-base mr-3 shrink-0 text-sky-400"></i><span>Rapport logistique</span>
-                        </button>
-                        <button id="nav-quarantine" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-warning-octagon text-base mr-3 shrink-0 text-rose-400"></i>
-                            <span>Quarantaine</span>
+                        <button id="nav-transfers" type="button" class="nav-item postgres-hidden w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-arrows-left-right text-base mr-3 shrink-0 text-sky-400"></i><span>Transferts & sorties</span>
                         </button>
                         <button id="nav-salama" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
                             <i class="ph ph-arrow-down-left text-base mr-3 shrink-0 text-emerald-400"></i>
                             <span>Réceptions SALAMA</span>
                         </button>
-                        <button id="nav-products" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-dna text-base mr-3 shrink-0 text-teal-400"></i>
-                            <span class="flex-1 text-left">Référentiel Intrants</span>
+                        <button id="nav-inventory" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-clipboard-text text-base mr-3 shrink-0 text-amber-400"></i>
+                            <span>Inventaire physique</span>
+                        </button>
+                        <button id="nav-quarantine" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-warning-octagon text-base mr-3 shrink-0 text-rose-400"></i>
+                            <span>Quarantaine</span>
+                        </button>
+                        <button id="nav-history" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-clock-counter-clockwise text-base mr-3 shrink-0 text-emerald-400"></i>
+                            <span>Historique des clôtures</span>
                         </button>
                     </div>
                 </details>
-
                 <details id="planning-navigation" class="sidebar-group">
                     <summary>
                         <i class="ph ph-calendar-check" aria-hidden="true"></i>
@@ -231,11 +224,11 @@
                     <div class="space-y-1">
                         <button id="nav-planning" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
                             <i class="ph ph-calendar-check text-base mr-3 shrink-0 text-sky-400"></i>
-                            <span class="flex-1 text-left">Besoins Prévisionnels</span>
+                            <span class="flex-1 text-left">Besoins prévisionnels</span>
                         </button>
                         <button id="nav-archives" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
                             <i class="ph ph-folder text-base mr-3 shrink-0 text-purple-400"></i>
-                            <span>Dossiers d'Archives</span>
+                            <span>Dossiers d’archives</span>
                         </button>
                         <button id="nav-stock-analysis" type="button" class="nav-item postgres-hidden w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
                             <i class="ph ph-chart-line-up text-base mr-3 shrink-0 text-emerald-400"></i>
@@ -243,39 +236,59 @@
                         </button>
                     </div>
                 </details>
-
                 <details class="sidebar-group">
                     <summary>
-                        <i class="ph ph-truck" aria-hidden="true"></i>
-                        <span>Opérations logistiques</span>
+                        <i class="ph ph-package" aria-hidden="true"></i>
+                        <span>Stocks</span>
                         <i class="ph ph-caret-down sidebar-chevron" aria-hidden="true"></i>
                     </summary>
                     <div class="space-y-1">
-                        <button id="nav-drones" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-navigation-arrow text-base mr-3 shrink-0 text-cyan-400"></i>
-                            <span class="flex-1 text-left">Vols & Largages Drones</span>
+                        <button id="nav-stocks" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-package text-base mr-3 shrink-0 text-amber-400"></i>
+                            <span class="flex-1 text-left">Stock & lots (FEFO)</span>
                         </button>
-                        <button id="nav-sorties" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-truck text-base mr-3 shrink-0 text-amber-300"></i>
-                            <span>Expéditions Terrestres</span>
-                        </button>
-                        <button id="nav-transfers" type="button" class="nav-item postgres-hidden w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-arrows-left-right text-base mr-3 shrink-0 text-sky-400"></i><span>Transferts & sorties</span>
-                        </button>
-                        <button id="nav-history" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-clock-counter-clockwise text-base mr-3 shrink-0 text-emerald-400"></i>
-                            <span>Historique Clôtures</span>
+                        <button id="nav-stock-history" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-clock-counter-clockwise text-base mr-3 shrink-0 text-sky-400"></i><span>Historique des stocks</span>
                         </button>
                     </div>
                 </details>
 
+                <p class="sidebar-label">Suivi & administration</p>
                 <details class="sidebar-group">
                     <summary>
-                        <i class="ph ph-buildings" aria-hidden="true"></i>
-                        <span>Réseau & administration</span>
+                        <i class="ph ph-chart-bar" aria-hidden="true"></i>
+                        <span>Analyses & rapports</span>
                         <i class="ph ph-caret-down sidebar-chevron" aria-hidden="true"></i>
                     </summary>
                     <div class="space-y-1">
+                        <button id="nav-statistics" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
+                            <i class="ph ph-chart-bar text-base mr-3 shrink-0"></i>
+                            <span>Statistiques</span>
+                        </button>
+                        <button id="nav-technical" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
+                            <i class="ph ph-airplane-tilt text-base mr-3 shrink-0"></i>
+                            <span>Statistiques techniques</span>
+                        </button>
+                        <button id="nav-analysis" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
+                            <i class="ph ph-chart-pie-slice text-base mr-3 shrink-0"></i>
+                            <span>Analyse des flux</span>
+                        </button>
+                        <button id="nav-logistics-report" type="button" class="nav-item postgres-hidden w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-chart-bar text-base mr-3 shrink-0 text-sky-400"></i><span>Rapport logistique</span>
+                        </button>
+                    </div>
+                </details>
+                <details class="sidebar-group">
+                    <summary>
+                        <i class="ph ph-buildings" aria-hidden="true"></i>
+                        <span>Référentiels</span>
+                        <i class="ph ph-caret-down sidebar-chevron" aria-hidden="true"></i>
+                    </summary>
+                    <div class="space-y-1">
+                        <button id="nav-products" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
+                            <i class="ph ph-dna text-base mr-3 shrink-0 text-teal-400"></i>
+                            <span class="flex-1 text-left">Intrants</span>
+                        </button>
                         <button id="nav-csb" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
                             <i class="ph ph-first-aid text-base mr-3 shrink-0 text-rose-400"></i>
                             <span class="flex-1 text-left">Réseau des CSB</span>
@@ -317,24 +330,45 @@
             <!-- HEADER SUPÉRIEUR -->
             <header class="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0 no-print">
                 <div class="flex items-center space-x-3">
-                    <h1 id="page-title" class="text-base font-bold text-slate-900">Tableau de Bord de Supervision</h1>
+                    <div class="qb-header-title">
+                        <p id="qb-breadcrumb" aria-label="Emplacement"></p>
+                        <h1 id="page-title" class="text-base font-bold text-slate-900">Tableau de Bord de Supervision</h1>
+                    </div>
                     <span id="active-port-badge" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium border border-slate-200">
                         Port Ranomafana
                     </span>
                 </div>
-
-                <div id="legacy-header-actions" class="flex items-center space-x-3">
-                    <button id="legacy-new-flight" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center transition-colors">
-                        <i class="ph ph-paper-plane-tilt mr-1.5 text-amber-400"></i> Nouvelle Mission Drone
-                    </button>
-                    <button id="legacy-new-receipt" class="px-3.5 py-2 bg-amber-400 hover:bg-amber-500 text-slate-950 rounded-xl text-xs font-bold flex items-center transition-colors">
-                        <i class="ph ph-plus-circle mr-1.5"></i> Entrée SALAMA
+                <div id="qb-header-tools" class="qb-header-tools">
+                    <div class="qb-tasks">
+                        <button id="qb-tasks-open" type="button" class="qb-tasks-trigger" aria-expanded="false" aria-controls="qb-tasks-panel" aria-label="Mes tâches à faire sur ce site">
+                            <i class="ph ph-checks" aria-hidden="true"></i><span class="qb-tasks-label">À faire</span><span id="qb-tasks-count" class="qb-tasks-count" hidden></span>
+                        </button>
+                        <div id="qb-tasks-panel" class="qb-tasks-panel" role="dialog" aria-labelledby="qb-tasks-title" hidden>
+                            <div class="qb-tasks-head"><strong id="qb-tasks-title">À faire sur ce site</strong><span>Selon votre rôle</span></div>
+                            <ul id="qb-tasks-list" class="qb-tasks-list"></ul>
+                        </div>
+                    </div>
+                    <button id="qb-search-open" type="button" class="qb-search-trigger" aria-haspopup="dialog" aria-label="Rechercher un écran (Ctrl+K)">
+                        <i class="ph ph-magnifying-glass" aria-hidden="true"></i><span>Aller à un écran…</span><kbd class="qb-kbd">Ctrl K</kbd>
                     </button>
                 </div>
+
             </header>
 
             <!-- ZONE D'AFFICHAGE DYNAMIQUE -->
             <div class="flex-1 overflow-y-auto p-6 space-y-6">
+                <!-- En-tête de page commun (design-system.css, code : 13-entete-de-page.js) -->
+                <header id="qb-page-hero" class="qb-page-hero no-print" hidden>
+                    <div class="qb-page-hero-main">
+                        <span class="qb-page-hero-icon" aria-hidden="true"><i id="qb-page-hero-icon" class="ph ph-squares-four"></i></span>
+                        <div class="qb-page-hero-text">
+                            <span class="qb-eyebrow"><i id="qb-page-hero-group-icon" class="ph ph-folder" aria-hidden="true"></i><span id="qb-page-hero-group"></span></span>
+                            <h2 id="qb-page-hero-title"></h2>
+                            <p id="qb-page-hero-description"></p>
+                        </div>
+                    </div>
+                    <div id="qb-page-hero-site" class="qb-page-hero-site"></div>
+                </header>
 
                 <section id="postgres-read-view" class="tab-content postgres-hidden">
                     <div class="postgres-notice">Consultation PostgreSQL locale. Utilisez « Ouvrir les opérations » pour accéder aux formulaires avec la même session.</div>
@@ -422,11 +456,21 @@
                                     <button id="stock-history-reset" type="button" class="sh-button sh-button-ghost postgres-hidden"><i class="ph ph-x" aria-hidden="true"></i>Effacer</button>
                                 </div>
                             </div>
-                            <p class="sh-filter-help"><i class="ph ph-info" aria-hidden="true"></i>La période et l’opération filtrent la courbe, le journal et les inventaires ; la recherche d’intrant s’applique à toute la page.</p>
+                            <div class="sh-filter-foot">
+                                <p class="sh-filter-help"><i class="ph ph-info" aria-hidden="true"></i>La période et l’opération filtrent l’évolution et le journal ; la recherche d’intrant s’applique à tous les onglets.</p>
+                                <button id="stock-history-inventory-link" type="button" class="sh-link"><i class="ph ph-clipboard-text" aria-hidden="true"></i>Inventaires physiques<i class="ph ph-arrow-right" aria-hidden="true"></i></button>
+                            </div>
                             <p id="stock-history-status" class="sh-status" role="status" aria-live="polite"></p>
                         </div>
 
-                        <section class="sh-card" aria-labelledby="stock-history-summary-title">
+                        <div class="sh-tabs" role="tablist" aria-label="Rubriques de l'historique des stocks">
+                            <button id="stock-history-tab-summary" type="button" class="sh-tab is-active" role="tab" aria-selected="true" aria-controls="stock-history-panel-summary" data-tab="summary"><i class="ph ph-package" aria-hidden="true"></i><span>Stock actuel</span><span id="stock-history-tab-summary-count" class="sh-tab-count"></span></button>
+                            <button id="stock-history-tab-at-date" type="button" class="sh-tab" role="tab" aria-selected="false" aria-controls="stock-history-panel-at-date" data-tab="at-date" tabindex="-1"><i class="ph ph-calendar-check" aria-hidden="true"></i><span>Stock à une date</span></button>
+                            <button id="stock-history-tab-evolution" type="button" class="sh-tab" role="tab" aria-selected="false" aria-controls="stock-history-panel-evolution" data-tab="evolution" tabindex="-1"><i class="ph ph-chart-line-up" aria-hidden="true"></i><span>Évolution</span></button>
+                            <button id="stock-history-tab-movements" type="button" class="sh-tab" role="tab" aria-selected="false" aria-controls="stock-history-panel-movements" data-tab="movements" tabindex="-1"><i class="ph ph-arrows-left-right" aria-hidden="true"></i><span>Journal des mouvements</span><span id="stock-history-tab-movements-count" class="sh-tab-count"></span></button>
+                        </div>
+
+                        <section id="stock-history-panel-summary" class="sh-card sh-panel" role="tabpanel" aria-labelledby="stock-history-tab-summary">
                             <div class="sh-card-head">
                                 <span class="sh-card-icon" aria-hidden="true"><i class="ph ph-package"></i></span>
                                 <div class="sh-card-title"><h4 id="stock-history-summary-title">Stock actuel</h4>
@@ -441,7 +485,7 @@
                             </table></div>
                         </section>
 
-                        <section class="sh-card" aria-labelledby="stock-history-at-date-title">
+                        <section id="stock-history-panel-at-date" class="sh-card sh-panel" role="tabpanel" aria-labelledby="stock-history-tab-at-date" hidden>
                             <div class="sh-card-head">
                                 <span class="sh-card-icon sh-card-icon-teal" aria-hidden="true"><i class="ph ph-calendar-check"></i></span>
                                 <div class="sh-card-title"><h4 id="stock-history-at-date-title">Stock à une date</h4>
@@ -458,22 +502,25 @@
                             </table></div>
                         </section>
 
-                        <section id="stock-history-charts" class="sh-card postgres-hidden" aria-labelledby="stock-history-evolution-title">
-                            <div class="sh-card-head">
-                                <span class="sh-card-icon sh-card-icon-green" aria-hidden="true"><i class="ph ph-chart-line-up"></i></span>
-                                <div class="sh-card-title"><h4 id="stock-history-evolution-title">Évolution du stock disponible</h4>
-                                    <p>Un palier par mouvement chargé ; survolez un point pour voir l’opération.</p></div>
-                                <div class="sh-card-tools">
-                                    <label class="sh-date-field" for="stock-history-product"><span>Intrant</span><select id="stock-history-product"></select></label>
+                        <section id="stock-history-panel-evolution" class="sh-panel" role="tabpanel" aria-labelledby="stock-history-tab-evolution" hidden>
+                            <p id="stock-history-evolution-empty" class="sh-empty sh-empty-card"><i class="ph ph-chart-line" aria-hidden="true"></i>Aucun mouvement chargé pour ces filtres : pas de courbe à tracer.</p>
+                            <div id="stock-history-charts" class="sh-card postgres-hidden">
+                                <div class="sh-card-head">
+                                    <span class="sh-card-icon sh-card-icon-green" aria-hidden="true"><i class="ph ph-chart-line-up"></i></span>
+                                    <div class="sh-card-title"><h4 id="stock-history-evolution-title">Évolution du stock disponible</h4>
+                                        <p>Un palier par mouvement chargé ; survolez un point pour voir l’opération.</p></div>
+                                    <div class="sh-card-tools">
+                                        <label class="sh-date-field" for="stock-history-product"><span>Intrant</span><select id="stock-history-product"></select></label>
+                                    </div>
                                 </div>
+                                <div id="stock-history-evolution-stats" class="sh-evo-stats"></div>
+                                <div class="sh-chart"><canvas id="stock-history-line" role="img" aria-label="Évolution du stock disponible de l’intrant choisi"></canvas></div>
+                                <div class="sh-chart-legend" aria-hidden="true"><span><i class="sh-dot sh-dot-line"></i>Disponible</span><span><i class="sh-dot sh-dot-up"></i>Entrée</span><span><i class="sh-dot sh-dot-down"></i>Sortie</span><span><i class="sh-dot sh-dot-flat"></i>Réservation / sans variation</span><span><i class="sh-dash"></i>Seuil minimal</span></div>
+                                <p id="stock-history-chart-note" class="sh-card-note"></p>
                             </div>
-                            <div id="stock-history-evolution-stats" class="sh-evo-stats"></div>
-                            <div class="sh-chart"><canvas id="stock-history-line" role="img" aria-label="Évolution du stock disponible de l’intrant choisi"></canvas></div>
-                            <div class="sh-chart-legend" aria-hidden="true"><span><i class="sh-dot sh-dot-line"></i>Disponible</span><span><i class="sh-dot sh-dot-up"></i>Entrée</span><span><i class="sh-dot sh-dot-down"></i>Sortie</span><span><i class="sh-dot sh-dot-flat"></i>Réservation / sans variation</span><span><i class="sh-dash"></i>Seuil minimal</span></div>
-                            <p id="stock-history-chart-note" class="sh-card-note"></p>
                         </section>
 
-                        <section class="sh-card" aria-labelledby="stock-history-movements-title">
+                        <section id="stock-history-panel-movements" class="sh-card sh-panel" role="tabpanel" aria-labelledby="stock-history-tab-movements" hidden>
                             <div class="sh-card-head">
                                 <span class="sh-card-icon" aria-hidden="true"><i class="ph ph-arrows-left-right"></i></span>
                                 <div class="sh-card-title"><h4 id="stock-history-movements-title">Journal des mouvements</h4>
@@ -485,15 +532,6 @@
                                 <tbody id="stock-history-movements"></tbody>
                             </table></div>
                             <div class="sh-more"><button id="postgres-stock-history-more" type="button" class="sh-button sh-button-ghost hidden"><i class="ph ph-arrow-down" aria-hidden="true"></i>Charger les mouvements plus anciens</button></div>
-                        </section>
-
-                        <section class="sh-card" aria-labelledby="stock-history-inventories-title">
-                            <div class="sh-card-head">
-                                <span class="sh-card-icon sh-card-icon-amber" aria-hidden="true"><i class="ph ph-clipboard-text"></i></span>
-                                <div class="sh-card-title"><h4 id="stock-history-inventories-title">Inventaires physiques</h4>
-                                    <p>Comptages hors quarantaine et colis en livraison ; leurs écarts figurent déjà dans le journal.</p></div>
-                            </div>
-                            <div id="stock-history-inventories" class="sh-inventories"></div>
                         </section>
                     </div>
                 </section>
@@ -2349,6 +2387,8 @@
     <script src="dashboard-notice.js?v=1bdc6e1598"></script>
     <script src="layout-nav.js?v=40b93e2a36"></script>
     <script src="motion.js?v=7bd162fd50"></script>
-    <script src="app-entry.js?v=7e47a90e4d"></script>
+    <script src="status-messages.js?v=46c79e36ad"></script>
+    <script src="qb-ui.js?v=9de40f05f0"></script>
+    <script src="app-entry.js?v=22d3e9476d"></script>
 </body>
 </html>

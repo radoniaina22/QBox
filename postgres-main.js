@@ -155,7 +155,16 @@
         analysis: { title: 'Analyse des intrants' }
     };
 
-    function setText(id, value) { $(id).textContent = value; }
+    // Confirmation : fenêtre Q.box (qb-ui.js) si elle est chargée, sinon boîte du navigateur.
+    function askConfirm(message, options = {}) {
+        const ui = typeof window !== 'undefined' ? window.QBoxUI : null;
+        return ui?.confirm ? ui.confirm(message, options) : Promise.resolve(confirm(message));
+    }
+
+    function setText(id, value) {
+        $(id).textContent = value;
+        if (id === 'active-port-badge') syncPageHeroSite();
+    }
 
     function isStorage() {
         return warehouseRows.find(port => port.id === portSelect.value)?.site_type === 'storage';
@@ -168,7 +177,6 @@
             'dashboard-missions-card', 'dashboard-planning-card'])
             $(id).classList.toggle('postgres-hidden', storage);
         $('dashboard-storage-card').classList.toggle('postgres-hidden', !storage);
-        $('legacy-new-flight').classList.toggle('postgres-hidden', storage || !hasRole(['admin', 'pilot']));
         $('legacy-dashboard-report').classList.toggle('postgres-hidden', storage);
         $('dashboard-site-description').textContent = storage ? 'Suivi des stocks du magasin de stockage' : 'Suivi des activités du drone port';
     }
@@ -183,6 +191,8 @@
     }
     function showLogin() {
         sessionGeneration++;
+        document.documentElement.classList.remove?.('qb-has-session');
+        resetTasks();
         logisticsReportSequence++;
         logisticsReportState = null;
         $('logistics-report-months').replaceChildren();
@@ -794,7 +804,7 @@
 
     async function deleteProduct(product) {
         if (!hasRole(['admin', 'logistics']) || productSaving ||
-            !confirm(`Supprimer l'intrant « ${product.name} » ?`)) return;
+            !await askConfirm(`Supprimer l'intrant « ${product.name} » ?`)) return;
         const requestGeneration = sessionGeneration;
         productSaving = true;
         try {
@@ -955,7 +965,7 @@
 
     async function deleteCsb(csb, port) {
         if (!hasRole(['admin', 'pilot', 'logistics']) || csbSaving ||
-            port !== portSelect.value || !confirm(`Supprimer le CSB « ${csb.name} » ?`)) return;
+            port !== portSelect.value || !await askConfirm(`Supprimer le CSB « ${csb.name} » ?`)) return;
         const requestGeneration = sessionGeneration;
         csbSaving = true;
         try {
@@ -1091,7 +1101,7 @@
             $('postgres-ports-status').textContent = 'Pour supprimer le port actif, rechargez Q.box après avoir terminé les saisies du panneau, puis réessayez.';
             return;
         }
-        if (userRole !== 'admin' || portSaving || !confirm(`Supprimer le magasin « ${port.name} » ?`)) return;
+        if (userRole !== 'admin' || portSaving || !await askConfirm(`Supprimer le magasin « ${port.name} » ?`)) return;
         const requestGeneration = sessionGeneration;
         portSaving = true;
         try {
@@ -1316,7 +1326,7 @@
             $('transfer-status').textContent = 'L’observation ne doit pas dépasser 500 caractères.';
             return;
         }
-        if (!confirm(external ? `Confirmer la sortie vers « ${recipient} » ? Les stocks seront modifiés immédiatement.`
+        if (!await askConfirm(external ? `Confirmer la sortie vers « ${recipient} » ? Les stocks seront modifiés immédiatement.`
             : 'Confirmer cette expédition ? Les stocks seront modifiés immédiatement.')) return;
         const requestGeneration = sessionGeneration;
         transferRequestId = transferRequestId || crypto.randomUUID();
@@ -3977,7 +3987,7 @@
         const prompt = !flight && returned.length
             ? `Confirmez que ces produits sont physiquement revenus au port et conformes avant leur remise en stock :\n${description}`
             : `Enregistrer les modifications de ${flight ? draft.detail.bl : draft.detail.reference} ?`;
-        if (!confirm(prompt)) return;
+        if (!await askConfirm(prompt)) return;
         const requestGeneration = sessionGeneration;
         deliveryEditSaving = true;
         markFormLocked('delivery-edit-form');
@@ -4077,7 +4087,7 @@
             ? (flight ? `Annuler ${draft.reference} ? Confirmez le retour physique des produits au port avant de libérer les réservations.`
                 : `Annuler ${draft.reference} ? Confirmez le retour physique et la conformité de tous les produits avant leur remise en stock.`)
             : `Confirmer la clôture de ${draft.reference} ?`;
-        if (!confirm(prompt)) return;
+        if (!await askConfirm(prompt)) return;
         const requestGeneration = sessionGeneration;
         deliveryCloseSaving = true;
         markFormLocked('close-delivery-form');
@@ -4423,7 +4433,7 @@
             $('postgres-drone-form-status').textContent = `Lot ${overLot[0].lot} (${overLot[0].name}) : ${number(overLot[1])} demandé(s) pour ${number(overLot[0].available)} disponible(s). Réduisez les quantités ou choisissez un autre lot.`;
             return;
         }
-        if (!confirm(`Enregistrer ${flights.length} vol(s) et réserver les quantités ?`)) return;
+        if (!await askConfirm(`Enregistrer ${flights.length} vol(s) et réserver les quantités ?`)) return;
         const requestGeneration = sessionGeneration;
         flightSaving = true;
         markFormLocked('drone-form-main');
@@ -4549,7 +4559,7 @@
             $('postgres-sortie-form-status').textContent = 'Vérifiez le port, le planning, le CSB, le transport et les 1 à 200 lignes.';
             return;
         }
-        if (!confirm("Enregistrer l'expédition et déduire les quantités du stock ?")) return;
+        if (!await askConfirm("Enregistrer l'expédition et déduire les quantités du stock ?")) return;
         const requestGeneration = sessionGeneration;
         shipmentSaving = true;
         markFormLocked('sortie-form-main');
@@ -5830,11 +5840,45 @@
     // ================= Historique global des stocks (#view-stock-history) =================
     // Style : stock-history.css ; courbe : stock-history-chart-style.js.
     // Données : qbox_list_stocks (stock actuel), qbox_stock_at_date (stock au début d'un jour),
-    // qbox_stock_history (journal paginé par 100), qbox_list_inventories.
+    // qbox_stock_history (journal paginé par 100). Rubriques en onglets (Stock actuel, Stock à une date,
+    // Évolution, Journal) ; les inventaires physiques se consultent dans l'écran Inventaire.
 
     let stockAtDateState = null;
     let stockAtDateSequence = 0;
     let stockHistoryProduct = '';
+    let stockHistoryTab = 'summary';
+    const stockHistoryTabs = ['summary', 'at-date', 'evolution', 'movements'];
+
+    // ---------- Onglets ----------
+    function selectStockHistoryTab(tab, focus = false) {
+        if (!stockHistoryTabs.includes(tab)) return;
+        stockHistoryTab = tab;
+        for (const name of stockHistoryTabs) {
+            const button = $(`stock-history-tab-${name}`), active = name === tab;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-selected', active ? 'true' : 'false');
+            button.tabIndex = active ? 0 : -1;
+            $(`stock-history-panel-${name}`).hidden = !active;
+            if (active && focus) button.focus?.();
+        }
+        // Une courbe dessinée dans un onglet caché n'a pas de taille : la recalculer à l'affichage.
+        if (tab === 'evolution') for (const chart of stockHistoryCharts) chart.resize?.();
+    }
+
+    // Flèches gauche/droite, Début et Fin entre les onglets (motif ARIA « tabs »).
+    function stockHistoryTabKey(event) {
+        const index = stockHistoryTabs.indexOf(stockHistoryTab), last = stockHistoryTabs.length - 1;
+        const next = {ArrowRight:index === last ? 0 : index + 1, ArrowLeft:index === 0 ? last : index - 1, Home:0, End:last}[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        selectStockHistoryTab(stockHistoryTabs[next], true);
+    }
+
+    function setStockHistoryTabCount(id, text, tone = '') {
+        const badge = $(id);
+        badge.textContent = text;
+        badge.className = `sh-tab-count${tone ? ` ${tone}` : ''}`;
+    }
 
     function stockHistoryFilter() {
         return {
@@ -5902,8 +5946,11 @@
     function clearStockHistoryView() {
         clearStockHistoryCharts();
         $('stock-history-charts').classList.add('postgres-hidden');
-        for (const id of ['stock-history-summary', 'stock-history-movements', 'stock-history-inventories', 'stock-history-kpis', 'stock-history-evolution-stats'])
+        $('stock-history-evolution-empty').hidden = false;
+        for (const id of ['stock-history-summary', 'stock-history-movements', 'stock-history-kpis', 'stock-history-evolution-stats'])
             $(id).replaceChildren();
+        setStockHistoryTabCount('stock-history-tab-summary-count', '');
+        setStockHistoryTabCount('stock-history-tab-movements-count', '');
         $('stock-history-count').textContent = '';
         $('postgres-stock-history-more').classList.add('hidden');
     }
@@ -5915,6 +5962,7 @@
         stockAtDateSequence++;
         stockHistoryProduct = '';
         clearStockHistoryView();
+        selectStockHistoryTab('summary');
         $('stock-history-at-date-rows').replaceChildren();
         $('stock-history-at-date-status').textContent = '';
         $('stock-history-at-date-export').disabled = true;
@@ -5960,6 +6008,9 @@
             body.append(row);
             return;
         }
+        const alerts = items.filter(item => ['out', 'low'].includes(shLevel(item.quantity - item.reserved, item.threshold).key)).length;
+        setStockHistoryTabCount('stock-history-tab-summary-count', alerts ? number(alerts) : number(items.length), alerts ? 'sh-tab-count-alert' : '');
+        $('stock-history-tab-summary-count').title = alerts ? `${alerts} intrant(s) en rupture ou sous le seuil` : `${items.length} intrant(s)`;
         let largest = 0n;
         for (const item of items) if (item.quantity - item.reserved > largest) largest = item.quantity - item.reserved;
         for (const item of items) {
@@ -6093,6 +6144,7 @@
         note.textContent = '';
         const counts = new Map();
         for (const entry of state.rows) counts.set(entry.product_name, (counts.get(entry.product_name) || 0) + 1);
+        $('stock-history-evolution-empty').hidden = counts.size > 0;
         if (!counts.size) { card.classList.add('postgres-hidden'); return ''; }
         card.classList.remove('postgres-hidden');
         const names = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'fr'));
@@ -6190,58 +6242,6 @@
         $('stock-history-movements').append(row);
     }
 
-    // ---------- Inventaires ----------
-    function renderStockHistoryInventories(inventories, filter) {
-        const list = $('stock-history-inventories'), search = (filter.search_text || '').toLocaleLowerCase('fr');
-        for (const inventory of inventories) {
-            const date = new Date(inventory.created_at).toLocaleDateString('sv-SE', {timeZone:'Indian/Antananarivo'});
-            if ((filter.from_date && date < filter.from_date) || (filter.to_date && date > filter.to_date) ||
-                (filter.operation_filter && filter.operation_filter !== 'Inventaire physique')) continue;
-            const items = inventory.items.filter(item => !search || item.product_name.toLocaleLowerCase('fr').includes(search));
-            if (!items.length) continue;
-            stockHistoryState.inventories.push({...inventory, items});
-            const gaps = items.filter(item => BigInt(item.difference) !== 0n).length;
-            const card = dsElement('details', 'sh-inventory rounded-xl');
-            const summary = dsElement('summary', 'sh-inventory-summary');
-            const title = dsElement('span', 'sh-inventory-title');
-            title.append(dsElement('strong', '', `${localDateTime(inventory.created_at)} (Madagascar)`),
-                dsElement('small', '', `${inventory.created_by_name || 'Nom non renseigné'} · ${inventory.id}`));
-            summary.append(title, dsElement('span', `sh-badge ${gaps ? 'sh-level-watch' : 'sh-level-good'}`,
-                gaps ? `${gaps} écart(s) sur ${items.length} lot(s)` : `${items.length} lot(s) conformes`));
-            const scroll = dsElement('div', 'sh-table-wrap sh-inventory-table');
-            const table = dsElement('table', 'sh-table');
-            const head = document.createElement('thead');
-            const heading = document.createElement('tr');
-            for (const label of ['Intrant', 'Lot', 'Attendu', 'Compté', 'Écart']) {
-                const th = dsElement('th', ['Attendu', 'Compté', 'Écart'].includes(label) ? 'sh-num' : '', label);
-                th.scope = 'col';
-                heading.append(th);
-            }
-            head.append(heading);
-            const body = document.createElement('tbody');
-            for (const item of items) {
-                const row = document.createElement('tr');
-                shCell(row, item.product_name, 'sh-strong');
-                shCell(row, item.lot);
-                shCell(row, number(BigInt(item.system_quantity) - BigInt(item.in_delivery)), 'sh-num');
-                shCell(row, number(item.counted), 'sh-num');
-                const gap = BigInt(item.difference);
-                shCell(row, dsElement('span', `sh-delta ${gap > 0n ? 'sh-delta-up' : gap < 0n ? 'sh-delta-down' : 'sh-delta-flat'}`, number(gap)), 'sh-num');
-                body.append(row);
-            }
-            table.append(head, body);
-            scroll.append(table);
-            card.append(summary, scroll);
-            if (inventory.observations) {
-                const note = dsElement('p', 'sh-inventory-note', `Remarques et observations : ${inventory.observations}`);
-                note.style.whiteSpace = 'pre-wrap';
-                card.append(note);
-            }
-            list.append(card);
-        }
-        if (!list.children.length) list.append(dsElement('p', 'sh-empty', 'Aucun inventaire pour ces filtres.'));
-    }
-
     // ---------- Chargement ----------
     async function refreshStockHistory(loadMore = false) {
         const port = portSelect.value, filter = stockHistoryFilter();
@@ -6273,17 +6273,16 @@
             }, true)];
             if (!loadMore) requests.push(
                 api('/rest/v1/rpc/qbox_list_stocks', {selected_port:port}, true),
-                api('/rest/v1/rpc/qbox_list_inventories', {selected_port:port}, true),
                 api('/rest/v1/rpc/qbox_list_products', {}, true)
             );
-            const [rows, stocks, inventories, products] = await Promise.all(requests);
+            const [rows, stocks, products] = await Promise.all(requests);
             if (sequence !== requestSequence || activeView !== 'stock-history' || port !== portSelect.value || sessionGeneration !== requestGeneration) return;
             if (JSON.stringify(stockHistoryFilter()) !== JSON.stringify(filter)) {
                 status.textContent = 'Les filtres ont changé : appliquez-les pour actualiser les résultats.';
                 return;
             }
             if (!loadMore) {
-                stockHistoryState = {port, filter, cursor:null, count:0, rows:[], balances:new Map(), products, inventories:[], loadedAt:new Date()};
+                stockHistoryState = {port, filter, cursor:null, count:0, rows:[], balances:new Map(), products, loadedAt:new Date()};
                 const balances = new Map(), search = (filter.search_text || '').toLocaleLowerCase('fr');
                 for (const stock of stocks) {
                     if (search && !stock.name.toLocaleLowerCase('fr').includes(search)) continue;
@@ -6296,7 +6295,6 @@
                 }
                 stockHistoryState.balances = balances;
                 renderStockHistorySummary();
-                renderStockHistoryInventories(inventories, filter);
             }
             for (const entry of rows) appendStockHistoryMovement(entry);
             stockHistoryState.count += rows.length;
@@ -6309,6 +6307,7 @@
                 $('stock-history-movements').append(row);
             }
             $('stock-history-count').textContent = `${number(stockHistoryState.count)}${stockHistoryState.cursor ? '+' : ''} mouvement(s)`;
+            setStockHistoryTabCount('stock-history-tab-movements-count', `${number(stockHistoryState.count)}${stockHistoryState.cursor ? '+' : ''}`);
             renderStockHistoryKpis();
             status.textContent = `${stockHistoryState.count} mouvement(s) chargé(s)${stockHistoryState.cursor ? ' ; d’autres mouvements peuvent être chargés.' : '.'}${renderStockHistoryEvolution()}`;
         } catch (error) {
@@ -6408,23 +6407,6 @@
                 `${entry.operation}${entry.reference ? ` · ${entry.reference}` : ''}`,
                 entry.before_stock === null ? 'Inconnu' : number(entry.before_stock), number(entry.after_stock),
                 number(entry.after_reserved), number(BigInt(entry.after_stock) - BigInt(entry.after_reserved)), entry.performed_by_name || 'Nom non renseigné']));
-        const inventoryTitle = document.createElement('h2');
-        inventoryTitle.textContent = 'Inventaires filtrés';
-        report.append(inventoryTitle);
-        if (!state.inventories.length) addLine(report, 'Aucun inventaire pour ces filtres.');
-        for (const inventory of state.inventories) {
-            addLine(report, `${localDateTime(inventory.created_at)} (Madagascar) · ${inventory.created_by_name || 'Nom non renseigné'} · ${inventory.id}`);
-            if (inventory.observations) {
-                const note = document.createElement('p');
-                note.style.whiteSpace = 'pre-wrap';
-                note.textContent = `Remarques et observations : ${inventory.observations}`;
-                report.append(note);
-            }
-            table(['Intrant', 'Lot', 'Attendu', 'Compté', 'Écart'], inventory.items.map(item => [
-                item.product_name, item.lot, number(BigInt(item.system_quantity) - BigInt(item.in_delivery)),
-                number(item.counted), number(item.difference)
-            ]));
-        }
         stockHistoryPrintOpen = true;
         portSelect.disabled = true;
         $('modal-backdrop').classList.remove('hidden');
@@ -7079,7 +7061,7 @@
             $('postgres-inventory-status').textContent = 'Vérifiez le port et comptez chaque lot avec une quantité entière valide.';
             return;
         }
-        if (!confirm('Valider cet inventaire et ajuster les stocks du port ?')) return;
+        if (!await askConfirm('Valider cet inventaire et ajuster les stocks du port ?')) return;
         const requestGeneration = sessionGeneration;
         inventorySaving = true;
         markFormLocked('inventory-form');
@@ -7250,7 +7232,7 @@
         const question = resolution === 'release'
             ? `Confirmez-vous que le lot ${entry.lot} est conforme et peut être remis en stock ?`
             : `Confirmez-vous la destruction de ${number(entry.quantity)} unités du lot ${entry.lot} ?`;
-        if (!confirm(question)) return;
+        if (!await askConfirm(question)) return;
         const requestGeneration = sessionGeneration;
         quarantineSaving = true;
         button.disabled = true;
@@ -8480,7 +8462,7 @@
             $('postgres-archive-form-status').textContent = 'Vérifiez le port et le nom du dossier.';
             return;
         }
-        if (!confirm(`Archiver la campagne ${draft.code} ?`)) return;
+        if (!await askConfirm(`Archiver la campagne ${draft.code} ?`)) return;
         const requestGeneration = sessionGeneration;
         planningSaving = true;
         markFormLocked('archive-form-main');
@@ -8574,7 +8556,7 @@
 
     async function submitPlanningForValidation(plan) {
         if (validationSaving || !portSelect.value || !hasRole(['admin', 'logistics'])) return;
-        if (!confirm(`Soumettre le planning ${plan.code} au Chef Unité SR pour validation ?\n\nIl sera prévenu par e-mail. Le planning ne pourra plus être modifié tant qu’il n’est pas validé ou renvoyé.`)) return;
+        if (!await askConfirm(`Soumettre le planning ${plan.code} au Chef Unité SR pour validation ?\n\nIl sera prévenu par e-mail. Le planning ne pourra plus être modifié tant qu’il n’est pas validé ou renvoyé.`)) return;
         const port = portSelect.value, requestGeneration = sessionGeneration;
         validationSaving = true;
         $('postgres-planning-status').textContent = 'Soumission du planning…';
@@ -8940,7 +8922,7 @@
                 $('plan-validation-notes').focus?.();
                 return;
             }
-            if (!confirm(`Renvoyer le planning ${plan.code} au coordinateur pour correction ?`)) return;
+            if (!await askConfirm(`Renvoyer le planning ${plan.code} au coordinateur pour correction ?`)) return;
             path = 'qbox_return_planning';
             body = {selected_port: port, selected_planning: plan.id, expected_version: plan.version, reason: notes};
             message = `Planning ${plan.code} renvoyé pour correction : le coordinateur est prévenu par e-mail.`;
@@ -8962,7 +8944,7 @@
                 if (BigInt(parsed) !== BigInt(state.item.planned))
                     items.push({csb_id: state.item.csb_id, product_id: state.item.product_id, quantity: parsed});
             }
-            if (!confirm(`Valider le planning ${plan.code}${items.length ? ` avec ${items.length} quantité(s) ajustée(s)` : ''} ?\n\nLe coordinateur sera prévenu par e-mail.`)) return;
+            if (!await askConfirm(`Valider le planning ${plan.code}${items.length ? ` avec ${items.length} quantité(s) ajustée(s)` : ''} ?\n\nLe coordinateur sera prévenu par e-mail.`)) return;
             path = 'qbox_validate_planning';
             body = {selected_port: port, selected_planning: plan.id, expected_version: plan.version, items, observations: notes || null};
             message = `Planning ${plan.code} validé : le coordinateur est prévenu par e-mail.`;
@@ -9003,6 +8985,7 @@
         try { plans = await api('/rest/v1/rpc/qbox_list_plannings', {selected_port: port}, true); } catch { return; }
         if (!current()) return;
         const plan = plans.find(item => item.status === 'En cours' && planningValidationState(item) === 'submitted');
+        taskValidation(plan || null);
         if (!plan) return;
         const state = 'submitted', tone = 'pending';
         const title = `Planning ${plan.code} en attente de votre validation`;
@@ -9413,7 +9396,7 @@
             firstInvalid?.row.scrollIntoView?.({block: 'nearest', behavior: 'smooth'});
             return;
         }
-        if (!confirm(`Enregistrer cette réception de ${items.length} ligne(s) pour le port sélectionné ?`)) return;
+        if (!await askConfirm(`Enregistrer cette réception de ${items.length} ligne(s) pour le port sélectionné ?`)) return;
         const port = portSelect.value;
         const requestGeneration = sessionGeneration;
         const id = receiptId;
@@ -10121,6 +10104,119 @@
     function exportAnalysisDeliveries() {
         if (!analysisData) return;
         downloadTableCsv($('analysis-delivery-table'), tableCsvFileName('analyse-livraisons-districts', analysisCsvLabel()));
+    }
+    // ================= Centre de tâches « À faire » (en-tête supérieur) =================
+    // Rempli à partir des données déjà chargées par le tableau de bord (aucune requête en plus) :
+    // vols en cours, lots périmés ou proches de la péremption, intrants à réapprovisionner,
+    // planning à valider. Chaque rôle ne voit que ce qui le concerne. Ouverture et fermeture
+    // du panneau : qb-ui.js ; style : design-system.css (.qb-tasks-*).
+
+    const TASK_ORDER = ['validation', 'expired', 'flights', 'low', 'soon'];
+    let siteTasks = new Map();
+    let tasksPort = '';
+
+    function resetTasks(port = '') {
+        siteTasks = new Map();
+        tasksPort = port;
+        renderTasks();
+    }
+
+    // task : {icon, tone ('danger' | 'warning' | 'info'), title, detail, label, action} ; null retire la tâche.
+    function setTask(key, task) {
+        if (tasksPort && tasksPort !== portSelect.value) return;
+        if (task) siteTasks.set(key, task); else siteTasks.delete(key);
+        renderTasks();
+    }
+
+    function renderTasks() {
+        const list = $('qb-tasks-list'), count = $('qb-tasks-count');
+        if (!list || !count) return;
+        list.replaceChildren();
+        const tasks = TASK_ORDER.filter(key => siteTasks.has(key)).map(key => siteTasks.get(key));
+        count.textContent = tasks.length ? String(tasks.length) : '';
+        count.hidden = !tasks.length;
+        count.className = `qb-tasks-count${tasks.some(task => task.tone === 'danger') ? ' is-urgent' : ''}`;
+        if (!tasks.length) {
+            const empty = document.createElement('li');
+            empty.className = 'qb-tasks-empty';
+            const icon = document.createElement('i');
+            icon.className = 'ph ph-check-circle';
+            icon.setAttribute('aria-hidden', 'true');
+            const text = document.createElement('span');
+            text.textContent = 'Rien d’urgent sur ce site. Les tâches se mettent à jour à chaque ouverture du tableau de bord.';
+            empty.append(icon, text);
+            list.append(empty);
+            return;
+        }
+        for (const task of tasks) {
+            const item = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `qb-task qb-task-${task.tone}`;
+            const icon = document.createElement('span');
+            icon.className = 'qb-task-icon';
+            const glyph = document.createElement('i');
+            glyph.className = `ph ${task.icon}`;
+            glyph.setAttribute('aria-hidden', 'true');
+            icon.append(glyph);
+            const body = document.createElement('span');
+            body.className = 'qb-task-body';
+            const title = document.createElement('strong');
+            title.textContent = task.title;
+            const detail = document.createElement('small');
+            detail.textContent = task.detail || '';
+            body.append(title, detail);
+            const go = document.createElement('span');
+            go.className = 'qb-task-go';
+            go.textContent = task.label || 'Ouvrir';
+            button.append(icon, body, go);
+            button.addEventListener('click', () => {
+                $('qb-tasks-panel').hidden = true;
+                $('qb-tasks-open').setAttribute('aria-expanded', 'false');
+                task.action();
+            });
+            item.append(button);
+            list.append(item);
+        }
+    }
+
+    // Vols en cours (pilotes, pilote RD, administrateurs).
+    function taskFlights(data) {
+        const flights = Number(data.flights) || 0;
+        setTask('flights', flights > 0 && !isStorage() && hasRole(['admin', 'pilot']) ? {
+            icon:'ph-navigation-arrow', tone:'info', label:'Voir les vols',
+            title:`${flights} vol(s) en cours`, detail:'À clôturer au retour du drone.',
+            action:() => selectView('drones')
+        } : null);
+    }
+
+    // Péremptions et réapprovisionnement (stocks du site).
+    function taskStock(expired, soon, low) {
+        const manage = hasRole(['admin', 'logistics']);
+        setTask('expired', expired && manage ? {
+            icon:'ph-warning-octagon', tone:'danger', label:'Isoler',
+            title:`${expired} lot(s) périmé(s) en stock`, detail:'À mettre en quarantaine.',
+            action:() => selectView('quarantine')
+        } : null);
+        setTask('soon', soon ? {
+            icon:'ph-hourglass-medium', tone:'warning', label:'Voir les lots',
+            title:`${soon} lot(s) périment d’ici 3 mois`, detail:'À livrer en priorité (FEFO).',
+            action:() => selectView('stocks')
+        } : null);
+        setTask('low', low ? {
+            icon:'ph-trend-down', tone:'warning', label:'Voir',
+            title:`${low} intrant(s) à réapprovisionner`, detail:'Sous le seuil minimal ou moins d’un mois de consommation.',
+            action:() => selectView('stocks')
+        } : null);
+    }
+
+    // Planning soumis, en attente du Chef Unité SR.
+    function taskValidation(plan) {
+        setTask('validation', plan ? {
+            icon:'ph-stamp', tone:'danger', label:'Valider',
+            title:`Planning ${plan.code} à valider`, detail:`Soumis par ${plan.submitted_by_name || 'nom non renseigné'}.`,
+            action:() => { selectView('planning'); openPlanningValidation(plan.id); }
+        } : null);
     }
     // ---------- Statistiques techniques des vols drone — style : technical-stats.css (préfixe ts-) ----------
     // Données : qbox_technical_statistics (copie nocturne, en lecture seule, de la base de l'application de
@@ -10943,6 +11039,7 @@
         list.replaceChildren();
         $('dash-low-stock-count').hidden = !low.length;
         $('dash-low-stock-count').textContent = String(low.length);
+        taskStock(expired.length, soon.length, low.length);
         if (!low.length) addLine(list, products.length ? 'Aucun intrant à réapprovisionner.' : 'Aucun intrant en stock pour ce port.');
         for (const product of low) {
             const empty = product.available <= 0n;
@@ -11162,6 +11259,7 @@
         renderDashboardFlights(data);
         renderDashboardPlanning(plan);
         renderDashboardExpirations(data);
+        taskFlights(data);
     }
 
     async function refreshDashboard() {
@@ -11170,6 +11268,7 @@
         const requestGeneration = sessionGeneration;
         clearDashboard();
         clearDashboardValidation();
+        resetTasks(port);
         setText('active-port-badge', portSelect.selectedOptions[0]?.textContent || 'Aucun port');
         $('postgres-dashboard-status').textContent = port ? 'Chargement du tableau de bord…' : 'Aucun port disponible.';
         if (!port) return;
@@ -11692,6 +11791,148 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
+    // ================= En-tête de page, fil d'Ariane et adresse par écran =================
+    // Style : design-system.css (.qb-page-hero, #qb-breadcrumb). Appelé par selectView (13-navigation.js).
+    // Les écrans qui ont déjà leur propre bandeau (tableau de bord, vue nationale, statistiques,
+    // statistiques techniques, analyse, historique des stocks) n'affichent pas l'en-tête commun.
+
+    const PAGE_GROUPS = {
+        pilotage: {label:'Pilotage', icon:'ph-gauge'},
+        operations: {label:'Opérations', icon:'ph-paper-plane-tilt'},
+        planning: {label:'Planification', icon:'ph-calendar-check'},
+        stocks: {label:'Stocks', icon:'ph-package'},
+        reports: {label:'Analyses & rapports', icon:'ph-chart-bar'},
+        references: {label:'Référentiels', icon:'ph-buildings'}
+    };
+
+    // Écran → groupe du menu, icône, titre et description de l'en-tête commun (hero:false = bandeau propre).
+    const PAGE_META = {
+        dashboard: {group:'pilotage', hero:false},
+        national: {group:'pilotage', hero:false},
+        drones: {group:'operations', icon:'ph-navigation-arrow', title:'Vols & largages',
+            description:'Préparez les colis, suivez les vols de livraison en cours et clôturez-les au retour du drone.'},
+        sorties: {group:'operations', icon:'ph-truck', title:'Expéditions terrestres',
+            description:'Livraisons des CSB par la route : préparation, départ, clôture et bons de livraison.'},
+        transfers: {group:'operations', icon:'ph-arrows-left-right', title:'Transferts & sorties',
+            description:'Transferts entre un magasin de stockage et un drone port, et sorties libres vers d’autres destinataires.'},
+        salama: {group:'operations', icon:'ph-arrow-down-left', title:'Réceptions SALAMA',
+            description:'Entrées en stock des intrants livrés par la centrale d’achat, regroupées par bordereau.'},
+        inventory: {group:'operations', icon:'ph-clipboard-text', title:'Inventaire physique',
+            description:'Comptez chaque lot du site actif, comparez au stock théorique et ajustez les écarts.'},
+        quarantine: {group:'operations', icon:'ph-warning-octagon', title:'Quarantaine',
+            description:'Lots retirés du stock utilisable : isolement, remise en stock ou destruction.'},
+        history: {group:'operations', icon:'ph-seal-check', title:'Historique des clôtures',
+            description:'Registre des vols et expéditions clôturés, rapport mensuel des vols et sorties d’avant Q.box.'},
+        planning: {group:'planning', icon:'ph-calendar-check', title:'Besoins prévisionnels',
+            description:'Campagnes de livraison des CSB : saisie des besoins, validation par le Chef Unité SR et suivi des livraisons.'},
+        archives: {group:'planning', icon:'ph-folder', title:'Dossiers d’archives',
+            description:'Campagnes terminées, classées par dossier, consultables et imprimables.'},
+        'stock-analysis': {group:'planning', icon:'ph-chart-line-up', title:'Analyse des stocks & CMM',
+            description:'Ruptures des CSB au dernier relevé, stock estimé et consommation moyenne mensuelle.'},
+        stocks: {group:'stocks', icon:'ph-package', title:'Stock & lots (FEFO)',
+            description:'Lots disponibles du site, classés du plus proche au plus lointain de la péremption.'},
+        'stock-history': {group:'stocks', hero:false},
+        statistics: {group:'reports', hero:false},
+        technical: {group:'reports', hero:false},
+        analysis: {group:'reports', hero:false},
+        'logistics-report': {group:'reports', icon:'ph-file-text', title:'Rapport logistique',
+            description:'Rapport annuel du magasin et indicateurs de performance, prêts à imprimer.'},
+        products: {group:'references', icon:'ph-dna', title:'Intrants',
+            description:'Catalogue des intrants : conditionnement, seuils, codes-barres et méthode contraceptive.'},
+        csb: {group:'references', icon:'ph-first-aid', title:'Réseau des CSB',
+            description:'Centres de santé de base desservis : districts, distances et contacts.'},
+        ports: {group:'references', icon:'ph-warehouse', title:'Magasins & données',
+            description:'Magasins de stockage et drone ports gérés dans Q.box.'},
+        'admin-postgres': {group:'references', hero:false}
+    };
+
+    // Carte du site actif dans l'en-tête commun (recopie le badge de l'en-tête supérieur).
+    function syncPageHeroSite() {
+        const site = $('qb-page-hero-site');
+        if (!site) return;
+        const name = portSelect.selectedOptions?.[0]?.textContent || '';
+        site.replaceChildren();
+        if (!name) return;
+        const kind = document.createElement('span');
+        kind.textContent = isStorage() ? 'Magasin de stockage' : 'Drone port';
+        const strong = document.createElement('strong');
+        strong.textContent = name;
+        site.append(kind, strong);
+    }
+
+    function renderPageHead(view) {
+        const meta = PAGE_META[view] || {};
+        const group = PAGE_GROUPS[meta.group];
+        const crumb = $('qb-breadcrumb');
+        if (crumb) {
+            crumb.replaceChildren();
+            if (group) {
+                const icon = document.createElement('i');
+                icon.className = `ph ${group.icon}`;
+                icon.setAttribute('aria-hidden', 'true');
+                const label = document.createElement('span');
+                label.textContent = group.label;
+                crumb.append(icon, label);
+            }
+        }
+        const hero = $('qb-page-hero');
+        if (!hero) return;
+        hero.hidden = meta.hero === false || !meta.title;
+        if (hero.hidden) return;
+        $('qb-page-hero-icon').className = `ph ${meta.icon || 'ph-squares-four'}`;
+        $('qb-page-hero-group-icon').className = `ph ${group?.icon || 'ph-folder'}`;
+        setText('qb-page-hero-group', group?.label || '');
+        setText('qb-page-hero-title', meta.title);
+        setText('qb-page-hero-description', meta.description || '');
+        syncPageHeroSite();
+        // Rejoue l'apparition à chaque changement d'écran.
+        hero.style.animation = 'none';
+        void hero.offsetWidth;
+        hero.style.animation = '';
+    }
+
+    // ---------- Adresse par écran (#/vue) : bouton Retour, favoris et liens directs ----------
+    function viewFromHash() {
+        const hash = typeof location !== 'undefined' && typeof location.hash === 'string' ? location.hash : '';
+        const view = decodeURIComponent(hash.replace(/^#\/?/, '').split('?')[0]);
+        return view && PAGE_META[view] ? view : '';
+    }
+
+    function viewAllowed(view) {
+        if (!view || view === 'admin-postgres' || !(view === 'dashboard' || readViews[view])) return false;
+        const button = document.getElementById ? document.getElementById(`nav-${view}`) : $(`nav-${view}`);
+        return !!button && !button.classList.contains('postgres-hidden');
+    }
+
+    function rememberView(view) {
+        if (typeof history === 'undefined' || typeof history.pushState !== 'function' || typeof location === 'undefined') return;
+        const target = `#/${view}`;
+        if (location.hash === target) return;
+        try {
+            // Premier écran après la connexion : remplace l'adresse au lieu d'ajouter une étape.
+            if (!location.hash) history.replaceState(null, '', target);
+            else history.pushState(null, '', target);
+        } catch { /* navigation privée ou fichier local : sans conséquence */ }
+    }
+
+    function initialView() {
+        const view = viewFromHash();
+        return viewAllowed(view) ? view : 'dashboard';
+    }
+
+    function followHash() {
+        if (!token) return;
+        const view = viewFromHash() || 'dashboard';
+        if (view === activeView || !viewAllowed(view)) {
+            if (activeView && activeView !== 'operations') rememberView(activeView);
+            return;
+        }
+        selectView(view);
+        // Saisie en cours : selectView a refusé ; l'adresse revient à l'écran affiché.
+        if (activeView !== view && activeView !== 'operations') {
+            try { history.replaceState(null, '', `#/${activeView}`); } catch { /* sans conséquence */ }
+        }
+    }
     async function refreshReadView() {
         const view = activeView;
         const spec = readViews[view];
@@ -11764,6 +12005,8 @@
         // Envoi du rapport mensuel des vols par e-mail : administrateurs seulement.
         if (view === 'history') $('flight-report-email').hidden = userRole !== 'admin';
         activeView = view;
+        renderPageHead(view);
+        rememberView(view);
         const dashboard = view === 'dashboard';
         const native = nativeViewIds.includes(view);
         for (const id of nativeViewIds) $(`view-${id}`).classList.toggle('hidden', view !== id);
@@ -11823,6 +12066,7 @@
         for (const id of nativeViewIds) $(`view-${id}`).classList.add('hidden');
         $('postgres-operations-view').classList.remove('postgres-hidden');
         const accounts = section === 'administration';
+        renderPageHead('admin-postgres');
         $('page-title').textContent = accounts ? 'Gestion des comptes' : 'Opérations PostgreSQL locales';
         $('postgres-operations-notice').classList.toggle('postgres-hidden', accounts);
         if (accounts) {
@@ -11960,16 +12204,9 @@
 
     function setup() {
         $('postgres-signup-link').classList.remove('postgres-hidden');
-        for (const id of ['legacy-header-actions', 'legacy-dashboard-report'])
-            $(id).classList.add('postgres-hidden');
-        $('legacy-new-flight').addEventListener('click', () => {
-            selectView('drones');
-            openFlights();
-        });
-        $('legacy-new-receipt').addEventListener('click', () => {
-            selectView('salama');
-            openReceipt();
-        });
+        $('legacy-dashboard-report').classList.add('postgres-hidden');
+        // Adresse par écran (#/vue) : bouton Retour du navigateur et liens directs.
+        window.addEventListener('hashchange', followHash);
         for (const button of document.querySelectorAll('.nav-item')) {
             const view = button.id.slice(4);
             if (view === 'dashboard' || readViews[view]) {
@@ -12259,6 +12496,12 @@
         $('stock-history-at-date').addEventListener('change', () => refreshStockAtDate());
         $('stock-history-at-date-export').addEventListener('click', exportStockAtDate);
         $('stock-history-product').addEventListener('change', selectStockHistoryProduct);
+        for (const tab of stockHistoryTabs) {
+            $(`stock-history-tab-${tab}`).addEventListener('click', () => selectStockHistoryTab(tab));
+            $(`stock-history-tab-${tab}`).addEventListener('keydown', stockHistoryTabKey);
+        }
+        // Les inventaires physiques ne sont plus repris ici : lien vers l'écran Inventaire.
+        $('stock-history-inventory-link').addEventListener('click', () => selectView('inventory'));
         for (const id of ['stock-history-from', 'stock-history-to', 'stock-history-search'])
             $(id).addEventListener('keydown', event => { if (event.key === 'Enter') refreshStockHistory(); });
         $('stock-history-export').addEventListener('click', exportStockHistory);
@@ -12324,6 +12567,7 @@
         notice.append(statusLine);
         portSelect.addEventListener('change', () => {
             updateSiteNavigation();
+            resetTasks(portSelect.value);
             if (frameConnected) sendFrame({ type: 'qbox-set-port', port: portSelect.value });
             if (isStorage() && ['planning', 'archives', 'stock-analysis', 'drones', 'history', 'statistics', 'sorties', 'csb'].includes(activeView)) {
                 selectView('dashboard');
@@ -12455,11 +12699,6 @@
                 $('nav-national').classList.toggle('postgres-hidden', !hasRole(NATIONAL_ROLES));
                 for (const button of document.querySelectorAll('.postgres-admin-flight-operations'))
                     button.classList.toggle('postgres-hidden', userRole !== 'admin');
-                const canManageFlights = hasRole(['admin', 'pilot']);
-                const canReceiveStock = hasRole(['admin', 'logistics']);
-                $('legacy-new-flight').classList.toggle('postgres-hidden', !canManageFlights);
-                $('legacy-new-receipt').classList.toggle('postgres-hidden', !canReceiveStock);
-                $('legacy-header-actions').classList.toggle('postgres-hidden', !canManageFlights && !canReceiveStock);
                 const ports = await api('/rest/v1/rpc/qbox_list_warehouses', {}, true);
                 if (sessionGeneration !== loginGeneration) return;
                 warehouseRows = ports;
@@ -12473,7 +12712,8 @@
                 $('auth-screen').classList.add('postgres-hidden');
                 $('main-app').classList.remove('postgres-hidden');
                 status.textContent = '';
-                selectView('dashboard');
+                document.documentElement.classList.add('qb-has-session');
+                selectView(initialView());
             } catch (error) {
                 if (sessionGeneration === loginGeneration) {
                     showLogin();
