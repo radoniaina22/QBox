@@ -20,7 +20,7 @@
         --ds-road: #d95926;
         --ds-legacy: #199e70;
     }
-    :is(#view-history, #view-statistics) #delivery-stats { display: grid; gap: 1.25rem; }
+    :is(#view-history, #view-statistics) :is(#delivery-stats, #delivery-stats-detail) { display: grid; gap: 1.25rem; }
     :is(#view-history, #view-statistics) .ds-src-drone { --c: var(--ds-drone); }
     :is(#view-history, #view-statistics) .ds-src-road { --c: var(--ds-road); }
     :is(#view-history, #view-statistics) .ds-src-legacy { --c: var(--ds-legacy); }
@@ -546,7 +546,7 @@
     #view-history .hc-table td[data-label="Actions"] button { justify-content: center; white-space: nowrap; }
     #view-history .hc-table td[data-label="Actions"] > div + div { margin-top: .4rem; text-align: center; }
 
-    /* ---------- Couples-Année de Protection (CAP) livrés ----------
+    /* ---------- Couples-Année de Protection (CAP) couverts ----------
        Familles de méthodes : 6 premières teintes de la palette catégorielle validée
        (paires voisines, clair et sombre) ; valeurs et pourcentages toujours écrits à côté. */
     :is(#view-history, #view-statistics) .ds-cyp {
@@ -837,5 +837,191 @@
         :is(#view-history, #view-statistics) .ds-drone { offset-distance: 62%; }
         :is(#view-history, #view-statistics) .ds-stack, :is(#view-history, #view-statistics) .ds-fill, :is(#view-history, #view-statistics) .ds-ring { transition: none; }
         :is(#view-history, #view-statistics) .ds-district:hover { transform: none; }
+    }
+}
+
+/* ---------- CAP couverts par année (bloc en tête de la section CAP, #cyp-years-*) ----------
+   Une carte par année d'utilisation (cliquable : la période de l'écran devient l'année),
+   barre colorée par famille de méthodes (longueur relative à la meilleure année), tableau années en colonnes. */
+@media screen {
+    #view-statistics .ds-cyp-years { display: grid; gap: .85rem; margin: .9rem 1.15rem 0; padding: 1rem 1.05rem; border: 1px solid var(--qb-line); border-radius: 18px; background: linear-gradient(170deg, var(--cyp-soft) 0%, var(--qb-surface) 55%); }
+    #view-statistics .ds-cyp-years-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+    #view-statistics .ds-cyp-years-head .ds-cyp-card-head h5 { font-size: .95rem; }
+    #view-statistics .ds-cyp-years-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    #view-statistics .ds-cyp-year-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .7rem; }
+    #view-statistics .ds-cyp-year {
+        position: relative; display: grid; align-content: start; gap: .35rem; min-width: 0; padding: .9rem 1rem .85rem;
+        border: 1px solid var(--qb-line); border-radius: 16px; background: var(--qb-surface); color: var(--qb-text);
+        font: inherit; text-align: left; cursor: pointer; box-shadow: var(--qb-shadow-xs);
+        transition: transform .15s var(--qb-ease), border-color .15s ease, box-shadow .15s ease;
+        animation: ds-rise .45s var(--qb-ease) backwards;
+    }
+    #view-statistics .ds-cyp-year:nth-child(2) { animation-delay: 50ms; }
+    #view-statistics .ds-cyp-year:nth-child(3) { animation-delay: 100ms; }
+    #view-statistics .ds-cyp-year:nth-child(n+4) { animation-delay: 150ms; }
+    #view-statistics .ds-cyp-year:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--cyp-ink) 45%, var(--qb-line)); box-shadow: var(--qb-shadow-md); }
+    #view-statistics .ds-cyp-year:focus-visible { outline: none; box-shadow: var(--qb-ring); }
+    #view-statistics .ds-cyp-year[aria-pressed="true"] { border-color: var(--cyp-ink); background: linear-gradient(160deg, var(--cyp-soft) 0%, var(--qb-surface) 85%); box-shadow: 0 0 0 1px var(--cyp-ink), var(--qb-shadow-md); }
+    #view-statistics .ds-cyp-year[aria-pressed="true"]::after {
+        content: 'Période affichée'; position: absolute; top: -.55rem; right: .8rem; padding: .08rem .5rem; border-radius: 999px;
+        background: var(--cyp-ink); color: #fff; font-size: .58rem; font-weight: 800; letter-spacing: .03em;
+    }
+    html.qb-dark #view-statistics .ds-cyp-year[aria-pressed="true"]::after { color: #053d2f; }
+    #view-statistics .ds-cyp-year-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
+    #view-statistics .ds-cyp-year-label { color: var(--cyp-ink); font-family: var(--qb-font-display); font-size: 1.05rem; font-weight: 800; letter-spacing: -.01em; }
+    #view-statistics .ds-cyp-year-tag { padding: .1rem .5rem; border-radius: 999px; background: var(--qb-surface-2); border: 1px solid var(--qb-line); color: var(--qb-muted); font-size: .6rem; font-weight: 700; white-space: nowrap; }
+    #view-statistics .ds-cyp-year-value { color: var(--qb-text); font-family: var(--qb-font-display); font-size: 1.85rem; font-weight: 800; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #view-statistics .ds-cyp-year-value small { margin-left: .3rem; color: var(--qb-muted); font-family: var(--qb-font-sans, inherit); font-size: .75rem; font-weight: 700; letter-spacing: 0; }
+    #view-statistics .ds-cyp-year-delta { justify-self: start; padding: .1rem .5rem; border-radius: 999px; background: var(--qb-surface-2); color: var(--qb-muted); font-size: .64rem; font-weight: 800; }
+    #view-statistics .ds-cyp-year-delta.ds-up { background: color-mix(in srgb, #059669 14%, transparent); color: #047857; }
+    #view-statistics .ds-cyp-year-delta.ds-down { background: color-mix(in srgb, #dc2626 12%, transparent); color: #b91c1c; }
+    html.qb-dark #view-statistics .ds-cyp-year-delta.ds-up { color: #6ee7b7; }
+    html.qb-dark #view-statistics .ds-cyp-year-delta.ds-down { color: #fca5a5; }
+    #view-statistics .ds-cyp-year-meter { display: flex; gap: 2px; height: .5rem; margin-top: .25rem; border-radius: 999px; background: var(--qb-surface-3, var(--qb-surface-2)); overflow: hidden; }
+    #view-statistics .ds-cyp-year-meter i { display: block; height: 100%; background: var(--c); }
+    #view-statistics .ds-cyp-year-hint { color: var(--qb-muted); font-size: .65rem; line-height: 1.4; }
+    #view-statistics .ds-cyp-years-table td.ds-cyp-zero { color: var(--qb-faint); }
+    #view-statistics .ds-cyp-years-table td.ds-cyp-years-total { color: var(--cyp-ink); font-weight: 800; }
+    #view-statistics .ds-cyp-years .ds-table-scroll { border-radius: 12px; background: var(--qb-surface); }
+
+    /* Séparation avant le détail de la période */
+    #view-statistics .ds-cyp-period-head { display: flex; align-items: center; gap: .65rem; margin: 1.1rem 1.15rem 0; padding-top: .9rem; border-top: 1px dashed var(--qb-line-strong); }
+    #view-statistics .ds-cyp-period-mark { display: grid; place-items: center; flex-shrink: 0; width: 1.95rem; height: 1.95rem; border-radius: 10px; background: var(--cyp-soft); color: var(--cyp-ink); font-size: 1.05rem; }
+    #view-statistics .ds-cyp-period-head h5 { margin: 0; color: var(--qb-text); font-size: .9rem; font-weight: 800; }
+    #view-statistics .ds-cyp-period-head .ds-status { margin: 0; padding: 0 !important; }
+    @media (max-width: 640px) {
+        #view-statistics .ds-cyp-years { margin: .75rem .75rem 0; padding: .85rem; }
+        #view-statistics .ds-cyp-year-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        #view-statistics .ds-cyp-year-value { font-size: 1.4rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #view-statistics .ds-cyp-year { animation: none; transition: none; }
+    }
+}
+
+/* ==========================================================================
+   Écran Statistiques — mise en page « une seule couleur » (03/12/2026)
+   Bandeau unique bleu (thème Horizon) avec les deux grands chiffres (CAP couverts,
+   unités livrées), onglets Couverture contraceptive / Livraisons, section CAP sur
+   fond clair : le vert est abandonné, le bleu du thème porte la structure et seules
+   les données (familles de méthodes, origines) gardent leurs couleurs.
+   ========================================================================== */
+@media screen {
+    #view-statistics :is(#cyp, #delivery-stats-detail)[hidden] { display: none !important; }
+
+    /* ---------- Bandeau ---------- */
+    #view-statistics .ds-hero::after { background: radial-gradient(circle, rgba(125, 211, 252, .26), transparent 70%); }
+    #view-statistics .ds-hero::before {
+        content: ''; position: absolute; z-index: -1; left: -8rem; top: -9rem; width: 24rem; height: 20rem; border-radius: 50%;
+        background: radial-gradient(circle, rgba(255, 255, 255, .12), transparent 70%); pointer-events: none;
+    }
+    @container (max-width: 1420px) { #view-statistics .ds-sky { display: none; } }
+    #view-statistics .ds-sky { left: 30rem; right: 34rem; }
+    #view-statistics .ds-headline { grid-area: total; align-self: start; display: flex; gap: .7rem; }
+    #view-statistics .ds-headline .ds-total { grid-area: auto; min-width: 13.5rem; }
+    #view-statistics .ds-total-cyp {
+        border-color: rgba(255, 255, 255, .5);
+        background: linear-gradient(160deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .1));
+        box-shadow: 0 18px 40px -22px rgba(4, 22, 60, .9), inset 0 1px 0 rgba(255, 255, 255, .35);
+    }
+    #view-statistics .ds-total-cyp .ds-total-label i {
+        display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 7px; background: #fff; color: var(--qb-primary);
+    }
+    html.qb-dark #view-statistics .ds-total-cyp .ds-total-label i { color: #1a4fb5; }
+
+    /* ---------- Onglets de l'écran ---------- */
+    #view-statistics .ds-stats-tabs {
+        position: sticky; top: .5rem; z-index: 20;
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem;
+        margin-top: 1.1rem; padding: .4rem; border: 1px solid var(--qb-line); border-radius: 18px;
+        background: color-mix(in srgb, var(--qb-surface) 88%, transparent); backdrop-filter: blur(10px);
+        box-shadow: var(--qb-shadow-md);
+    }
+    #view-statistics .ds-stats-tabs button {
+        display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .6rem .85rem; border: 1px solid transparent; border-radius: 13px;
+        background: transparent; color: var(--qb-text); text-align: left; cursor: pointer;
+        transition: background-color .18s ease, border-color .18s ease, transform .18s var(--qb-ease);
+    }
+    #view-statistics .ds-stats-tabs button > i {
+        display: grid; place-items: center; flex-shrink: 0; width: 2.3rem; height: 2.3rem; border-radius: 12px;
+        background: var(--qb-surface-3, var(--qb-surface-2)); color: var(--qb-muted); font-size: 1.2rem;
+        transition: background-color .18s ease, color .18s ease;
+    }
+    #view-statistics .ds-stats-tabs button > span { display: grid; min-width: 0; }
+    #view-statistics .ds-stats-tabs b { color: var(--qb-text); font-size: .85rem; font-weight: 800; }
+    #view-statistics .ds-stats-tabs small { overflow: hidden; color: var(--qb-muted); font-size: .68rem; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+    #view-statistics .ds-stats-tabs button:hover { background: var(--qb-row-hover); }
+    #view-statistics .ds-stats-tabs button:focus-visible { outline: none; box-shadow: var(--qb-ring); }
+    #view-statistics .ds-stats-tabs button[aria-selected="true"] { border-color: var(--qb-primary-line, var(--qb-line)); background: var(--qb-primary-soft); }
+    #view-statistics .ds-stats-tabs button[aria-selected="true"] > i { background: var(--qb-primary); color: #fff; box-shadow: 0 8px 18px -10px var(--qb-primary); }
+    #view-statistics .ds-stats-tabs button[aria-selected="true"] b { color: var(--qb-primary-ink); }
+
+    /* ---------- Section CAP : fond clair, accents du thème ---------- */
+    #view-statistics .ds-cyp, html.qb-dark #view-statistics .ds-cyp {
+        --cyp-ink: var(--qb-primary-ink);
+        --cyp-soft: var(--qb-primary-soft);
+        --cyp-hero: var(--qb-surface);
+        margin-top: 1rem;
+    }
+    #view-statistics .ds-cyp-hero {
+        background: linear-gradient(120deg, var(--qb-primary-soft) 0%, var(--qb-surface) 62%);
+        color: var(--qb-text); border-bottom: 1px solid var(--qb-line);
+    }
+    #view-statistics .ds-cyp-hero::after { background: radial-gradient(circle, color-mix(in srgb, var(--qb-primary) 14%, transparent), transparent 70%); }
+    #view-statistics .ds-cyp-hero-mark { border: 0; background: var(--qb-primary); color: #fff; box-shadow: 0 12px 24px -12px var(--qb-primary); }
+    #view-statistics .ds-cyp-eyebrow { border: 1px solid var(--qb-line); background: var(--qb-surface); color: var(--qb-primary-ink); }
+    #view-statistics .ds-cyp .ds-badge, html.qb-dark #view-statistics .ds-cyp .ds-badge { background: var(--qb-primary); color: #fff; }
+    #view-statistics .ds-cyp-hero h4 { color: var(--qb-text); }
+    #view-statistics .ds-cyp-hero-text > p { color: var(--qb-muted); }
+    #view-statistics .ds-cyp-formula span { border: 1px solid var(--qb-line); background: var(--qb-surface); color: var(--qb-text-2); }
+    #view-statistics .ds-cyp-formula span i { color: var(--qb-primary); }
+    #view-statistics .ds-cyp-formula b { color: var(--qb-faint); }
+    #view-statistics .ds-cyp-formula .ds-cyp-formula-result, html.qb-dark #view-statistics .ds-cyp-formula .ds-cyp-formula-result { border-color: var(--qb-primary); background: var(--qb-primary); color: #fff; }
+    #view-statistics .ds-cyp-formula .ds-cyp-formula-result i { color: #fff; }
+    #view-statistics .ds-cyp-check { border: 1px solid var(--qb-line); background: var(--qb-surface); color: var(--qb-text-2); }
+    #view-statistics .ds-cyp-check input { accent-color: var(--qb-primary); }
+    #view-statistics .ds-cyp-check:focus-within { outline: none; box-shadow: var(--qb-ring); }
+    #view-statistics .ds-cyp-kpi-main::before { background: linear-gradient(180deg, color-mix(in srgb, var(--qb-primary) 55%, #7dd3fc), var(--qb-primary)); }
+    #view-statistics .ds-cyp-bar-fill { background: linear-gradient(180deg, color-mix(in srgb, var(--qb-primary) 55%, #93c5fd), var(--qb-primary)); }
+    #view-statistics .ds-cyp-bar-best .ds-cyp-bar-fill { background: linear-gradient(180deg, #38bdf8, var(--qb-primary-ink)); }
+    #view-statistics .ds-cyp-share-bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--qb-primary) 55%, #93c5fd), var(--qb-primary)); }
+    html.qb-dark #view-statistics .ds-cyp-year[aria-pressed="true"]::after { color: #0b1a33; }
+
+    /* Frise des années : un fil relie les cartes, une pastille par année */
+    #view-statistics .ds-cyp-year-cards { position: relative; padding-top: .9rem; }
+    #view-statistics .ds-cyp-year-cards::before {
+        content: ''; position: absolute; left: 1.2rem; right: 1.2rem; top: .3rem; height: 2px; border-radius: 2px;
+        background: linear-gradient(90deg, var(--qb-primary-line, var(--qb-line)), var(--qb-primary), var(--qb-primary-line, var(--qb-line)));
+    }
+    #view-statistics .ds-cyp-year { z-index: 1; overflow: visible; }
+    #view-statistics .ds-cyp-year::before {
+        content: ''; position: absolute; top: calc(-.6rem - 6px); left: 1.05rem; width: 10px; height: 10px; border-radius: 50%;
+        background: var(--qb-surface); border: 2px solid var(--qb-primary);
+    }
+    #view-statistics .ds-cyp-year[aria-pressed="true"]::before { background: var(--qb-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--qb-primary) 22%, transparent); }
+    #view-statistics .ds-cyp-year-label { color: var(--qb-primary-ink); }
+
+    /* ---------- Onglet Livraisons ---------- */
+    #view-statistics #delivery-stats-detail { margin-top: 1rem; }
+    #view-statistics .ds-detail-bar {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem;
+        padding: .7rem .9rem; border: 1px solid var(--qb-line); border-radius: 14px; background: var(--qb-surface);
+    }
+    #view-statistics .ds-detail-bar p { display: flex; align-items: center; gap: .45rem; margin: 0; color: var(--qb-muted); font-size: .74rem; }
+    #view-statistics .ds-detail-bar p i { color: var(--qb-primary); font-size: 1rem; }
+
+    @media (max-width: 1100px) {
+        #view-statistics .ds-headline { flex-wrap: wrap; }
+    }
+    @media (max-width: 760px) {
+        #view-statistics .ds-headline { flex-direction: column; }
+        #view-statistics .ds-headline .ds-total { min-width: 0; }
+        #view-statistics .ds-stats-tabs { top: .25rem; }
+        #view-statistics .ds-stats-tabs small { display: none; }
+        #view-statistics .ds-stats-tabs button { gap: .5rem; padding: .5rem .6rem; }
+        #view-statistics .ds-stats-tabs button > i { width: 2rem; height: 2rem; font-size: 1.05rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #view-statistics .ds-stats-tabs button { transition: none; }
     }
 }

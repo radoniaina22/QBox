@@ -33,7 +33,7 @@
     <link rel="stylesheet" href="motion.css?v=1251c2b346">
     <link rel="stylesheet" href="national-view.css?v=12016aaa5e">
     <link rel="stylesheet" href="logistics-report.css?v=2e0cfd87ed">
-    <link rel="stylesheet" href="delivery-stats.css?v=fd81c8d3ea">
+    <link rel="stylesheet" href="delivery-stats.css?v=4a71ffc900">
     <link rel="stylesheet" href="stock-history.css?v=9af34fe94c">
     <link rel="stylesheet" href="technical-stats.css?v=c52ea671bb">
     <link rel="stylesheet" href="analysis.css?v=8832e4efc8">
@@ -1198,15 +1198,22 @@
                                 <span class="ds-drone"><i class="ph ph-drone"></i></span>
                             </span></span>
                             <div class="ds-hero-text">
-                                <span class="ds-eyebrow"><i class="ph ph-chart-bar" aria-hidden="true"></i>Statistiques de livraison</span>
+                                <span class="ds-eyebrow"><i class="ph ph-chart-line-up" aria-hidden="true"></i>Statistiques · livraisons et planification familiale</span>
                                 <h3 id="delivery-stats-heading">Ce que le drone port a livré</h3>
-                                <p class="ds-hero-sub">Vols drone et expéditions terrestres clôturés dans Q.box, et sorties enregistrées avant Q.box (fichier Excel, hors stock).</p>
+                                <p class="ds-hero-sub">Vols drone et expéditions terrestres clôturés dans Q.box, sorties enregistrées avant Q.box, et les Couples-Année de Protection (CAP) qu’ils couvrent.</p>
                                 <p id="delivery-stats-status" role="status" aria-live="polite"></p>
                             </div>
-                            <div class="ds-total">
-                                <span class="ds-total-label"><i class="ph ph-sigma" aria-hidden="true"></i>Grand total livré</span>
-                                <strong id="delivery-stats-total">—</strong>
-                                <span id="delivery-stats-total-hint" class="ds-total-hint">unités, tous intrants confondus</span>
+                            <div class="ds-headline">
+                                <div class="ds-total ds-total-cyp">
+                                    <span class="ds-total-label"><i class="ph ph-shield-check" aria-hidden="true"></i>CAP couverts</span>
+                                    <strong id="stats-hero-cyp">—</strong>
+                                    <span id="stats-hero-cyp-hint" class="ds-total-hint">Couples-Année de Protection, estimation</span>
+                                </div>
+                                <div class="ds-total">
+                                    <span class="ds-total-label"><i class="ph ph-sigma" aria-hidden="true"></i>Unités livrées</span>
+                                    <strong id="delivery-stats-total">—</strong>
+                                    <span id="delivery-stats-total-hint" class="ds-total-hint">unités, tous intrants confondus</span>
+                                </div>
                             </div>
                             <div class="ds-controls">
                                 <label id="stats-scope-wrap" class="ds-select" hidden><i class="ph ph-globe-hemisphere-east" aria-hidden="true"></i><span class="sr-only">Sites pris en compte</span>
@@ -1228,11 +1235,84 @@
                                     <button id="delivery-stats-source-app" type="button" aria-pressed="false">Q.box</button>
                                     <button id="delivery-stats-source-legacy" type="button" aria-pressed="false">Avant Q.box</button>
                                 </div>
-                                <button id="delivery-stats-print" type="button" class="ds-hero-button" disabled><i class="ph ph-printer" aria-hidden="true"></i>Imprimer</button>
                             </div>
                             <div id="delivery-stats-kpis" class="ds-kpis"></div>
                             <div id="delivery-stats-mix" class="ds-mix"></div>
                         </header>
+                    </div>
+
+                    <!-- Couples-Année de Protection couverts : par année sur toute la durée d'utilisation (qbox_cyp_yearly), puis détail de la
+                         période choisie dans le bandeau (qbox_cyp_estimate) ; portée, origine et « autres sites » communs -->
+                    <div class="ds-stats-tabs" role="tablist" aria-label="Sections des statistiques">
+                        <button id="stats-tab-cyp" type="button" role="tab" aria-selected="true" aria-controls="cyp">
+                            <i class="ph ph-shield-check" aria-hidden="true"></i><span><b>Couverture contraceptive</b><small id="stats-tab-cyp-note">CAP couverts par année et par période</small></span></button>
+                        <button id="stats-tab-deliveries" type="button" role="tab" aria-selected="false" aria-controls="delivery-stats-detail">
+                            <i class="ph ph-package" aria-hidden="true"></i><span><b>Livraisons</b><small id="stats-tab-deliveries-note">Quantités par mois, intrant et district</small></span></button>
+                    </div>
+
+                    <section id="cyp" class="ds ds-panel ds-cyp" role="tabpanel" aria-labelledby="cyp-title">
+                        <header class="ds-cyp-hero">
+                            <span class="ds-cyp-hero-mark" aria-hidden="true"><i class="ph ph-shield-check"></i></span>
+                            <div class="ds-cyp-hero-text">
+                                <span class="ds-cyp-eyebrow"><i class="ph ph-heartbeat" aria-hidden="true"></i>Planification familiale <span class="ds-badge">Estimation</span></span>
+                                <h4 id="cyp-title">Couples-Année de Protection (CAP) couverts</h4>
+                                <p>Protection contraceptive apportée par les intrants livrés : chaque année depuis le début de l’utilisation, puis le détail de la période choisie en haut de l’écran.</p>
+                                <p class="ds-cyp-formula" aria-label="CAP égale quantité livrée multipliée par le facteur de conversion standard de la méthode">
+                                    <span><i class="ph ph-package" aria-hidden="true"></i>Quantité livrée</span><b aria-hidden="true">×</b>
+                                    <span><i class="ph ph-scales" aria-hidden="true"></i>Facteur standard</span><b aria-hidden="true">=</b>
+                                    <span class="ds-cyp-formula-result"><i class="ph ph-shield-check" aria-hidden="true"></i>CAP</span></p>
+                            </div>
+                            <div class="ds-cyp-actions">
+                                <label class="ds-cyp-check"><input id="cyp-include-other" type="checkbox">Inclure les sorties vers d’autres sites</label>
+                                <button id="cyp-export" type="button" class="ds-button" disabled><i class="ph ph-file-csv" aria-hidden="true"></i>Exporter CSV</button>
+                                <button id="cyp-print" type="button" class="ds-button ds-button-primary" disabled><i class="ph ph-printer" aria-hidden="true"></i>Imprimer</button>
+                            </div>
+                        </header>
+                        <div class="ds-cyp-years" aria-labelledby="cyp-years-title">
+                            <div class="ds-cyp-years-head">
+                                <div class="ds-cyp-card-head"><i class="ph ph-calendar-check" aria-hidden="true"></i>
+                                    <div><h5 id="cyp-years-title">CAP couverts par année</h5><p id="cyp-years-status" role="status" aria-live="polite">Toutes les années d’utilisation · cliquez sur une année pour en afficher le détail.</p></div></div>
+                                <div class="ds-cyp-years-tools">
+                                    <div class="ds-cyp-tabs" role="tablist" aria-label="Regroupement des CAP par année">
+                                        <button id="cyp-years-tab-families" type="button" role="tab" aria-selected="true" aria-controls="cyp-years-table">Par méthode</button>
+                                        <button id="cyp-years-tab-products" type="button" role="tab" aria-selected="false" aria-controls="cyp-years-table">Par intrant</button>
+                                        <button id="cyp-years-tab-districts" type="button" role="tab" aria-selected="false" aria-controls="cyp-years-table">Par district</button>
+                                    </div>
+                                    <button id="cyp-years-export" type="button" class="ds-button" disabled><i class="ph ph-file-csv" aria-hidden="true"></i>CSV</button>
+                                </div>
+                            </div>
+                            <div id="cyp-years-cards" class="ds-cyp-year-cards"></div>
+                            <div class="ds-table-scroll"><table id="cyp-years-table" class="ds-table ds-cyp-table ds-cyp-years-table" role="tabpanel"></table></div>
+                        </div>
+                        <div class="ds-cyp-period-head">
+                            <span class="ds-cyp-period-mark" aria-hidden="true"><i class="ph ph-magnifying-glass-plus"></i></span>
+                            <div><h5>Détail de la période</h5><p id="cyp-status" class="ds-status" role="status" aria-live="polite"></p></div>
+                        </div>
+                        <div id="cyp-summary" class="ds-cyp-summary"></div>
+                        <div class="ds-cyp-grid">
+                            <div id="cyp-months" class="ds-cyp-card ds-cyp-months"></div>
+                            <div id="cyp-methods" class="ds-cyp-card ds-cyp-methods"></div>
+                        </div>
+                        <div class="ds-cyp-toolbar">
+                            <div class="ds-cyp-tabs" role="tablist" aria-label="Regroupement des CAP">
+                                <button id="cyp-tab-products" type="button" role="tab" aria-selected="true" aria-controls="cyp-table">Par intrant</button>
+                                <button id="cyp-tab-districts" type="button" role="tab" aria-selected="false" aria-controls="cyp-table">Par district</button>
+                                <button id="cyp-tab-destinations" type="button" role="tab" aria-selected="false" aria-controls="cyp-table">Par CSB</button>
+                            </div>
+                            <button id="cyp-populations" type="button" class="ds-button" hidden><i class="ph ph-users-three" aria-hidden="true"></i>Populations des districts</button>
+                            <label id="cyp-search-wrap" class="ds-cyp-field ds-cyp-search" hidden><span class="sr-only">Rechercher un CSB</span>
+                                <i class="ph ph-magnifying-glass" aria-hidden="true"></i><input id="cyp-search" type="search" placeholder="CSB ou district…" autocomplete="off"></label>
+                        </div>
+                        <div class="ds-table-scroll"><table id="cyp-table" class="ds-table ds-cyp-table" role="tabpanel"></table></div>
+                        <p id="cyp-unmapped" class="ds-cyp-note"></p>
+                    </section>
+
+                    <!-- Détail des statistiques de livraison (période et origine du bandeau) -->
+                    <div id="delivery-stats-detail" class="ds no-print" role="tabpanel" aria-labelledby="stats-tab-deliveries" hidden>
+                        <div class="ds-detail-bar">
+                            <p><i class="ph ph-info" aria-hidden="true"></i>Quantités livrées sur la période et pour l’origine choisies en haut de l’écran.</p>
+                            <button id="delivery-stats-print" type="button" class="ds-button ds-button-primary" disabled><i class="ph ph-printer" aria-hidden="true"></i>Imprimer les livraisons</button>
+                        </div>
 
                         <section class="ds-panel" aria-labelledby="delivery-stats-months-title">
                             <div class="ds-panel-head">
@@ -1269,45 +1349,6 @@
                             <div class="ds-matrix-scroll"><table id="delivery-stats-matrix" class="ds-matrix"></table></div>
                         </section>
                     </div>
-
-                    <!-- Couples-Année de Protection livrés (qbox_cyp_estimate) : période et origine du bandeau ci-dessus -->
-                    <section id="cyp" class="ds ds-panel ds-cyp" aria-labelledby="cyp-title">
-                        <header class="ds-cyp-hero">
-                            <span class="ds-cyp-hero-mark" aria-hidden="true"><i class="ph ph-shield-check"></i></span>
-                            <div class="ds-cyp-hero-text">
-                                <span class="ds-cyp-eyebrow"><i class="ph ph-heartbeat" aria-hidden="true"></i>Planification familiale <span class="ds-badge">Estimation</span></span>
-                                <h4 id="cyp-title">Couples-Année de Protection (CAP) livrés</h4>
-                                <p>Protection contraceptive apportée par les intrants livrés, pour la période et l’origine choisies en haut de l’écran.</p>
-                                <p class="ds-cyp-formula" aria-label="CAP égale quantité livrée multipliée par le facteur de conversion standard de la méthode">
-                                    <span><i class="ph ph-package" aria-hidden="true"></i>Quantité livrée</span><b aria-hidden="true">×</b>
-                                    <span><i class="ph ph-scales" aria-hidden="true"></i>Facteur standard</span><b aria-hidden="true">=</b>
-                                    <span class="ds-cyp-formula-result"><i class="ph ph-shield-check" aria-hidden="true"></i>CAP</span></p>
-                            </div>
-                            <div class="ds-cyp-actions">
-                                <label class="ds-cyp-check"><input id="cyp-include-other" type="checkbox">Inclure les sorties vers d’autres sites</label>
-                                <button id="cyp-export" type="button" class="ds-hero-button" disabled><i class="ph ph-file-csv" aria-hidden="true"></i>Exporter CSV</button>
-                                <button id="cyp-print" type="button" class="ds-hero-button" disabled><i class="ph ph-printer" aria-hidden="true"></i>Imprimer</button>
-                            </div>
-                        </header>
-                        <p id="cyp-status" class="ds-status" role="status" aria-live="polite"></p>
-                        <div id="cyp-summary" class="ds-cyp-summary"></div>
-                        <div class="ds-cyp-grid">
-                            <div id="cyp-months" class="ds-cyp-card ds-cyp-months"></div>
-                            <div id="cyp-methods" class="ds-cyp-card ds-cyp-methods"></div>
-                        </div>
-                        <div class="ds-cyp-toolbar">
-                            <div class="ds-cyp-tabs" role="tablist" aria-label="Regroupement des CAP">
-                                <button id="cyp-tab-products" type="button" role="tab" aria-selected="true" aria-controls="cyp-table">Par intrant</button>
-                                <button id="cyp-tab-districts" type="button" role="tab" aria-selected="false" aria-controls="cyp-table">Par district</button>
-                                <button id="cyp-tab-destinations" type="button" role="tab" aria-selected="false" aria-controls="cyp-table">Par CSB</button>
-                            </div>
-                            <button id="cyp-populations" type="button" class="ds-button" hidden><i class="ph ph-users-three" aria-hidden="true"></i>Populations des districts</button>
-                            <label id="cyp-search-wrap" class="ds-cyp-field ds-cyp-search" hidden><span class="sr-only">Rechercher un CSB</span>
-                                <i class="ph ph-magnifying-glass" aria-hidden="true"></i><input id="cyp-search" type="search" placeholder="CSB ou district…" autocomplete="off"></label>
-                        </div>
-                        <div class="ds-table-scroll"><table id="cyp-table" class="ds-table ds-cyp-table" role="tabpanel"></table></div>
-                        <p id="cyp-unmapped" class="ds-cyp-note"></p>
-                    </section>
                 </section>
 
                 <!-- Statistiques techniques des vols drone (base des pilotes copiée chaque nuit : qbox_technical_statistics ;
@@ -1693,7 +1734,7 @@
                 <select id="product-cyp-method" class="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-400 bg-white">
                     <option value="">Non renseignée</option>
                 </select>
-                <p class="text-[10px] text-slate-500 mt-1">Facteur de conversion standard utilisé pour estimer les Couples-Année de Protection livrés (une unité de l'intrant = une unité de la méthode).</p>
+                <p class="text-[10px] text-slate-500 mt-1">Facteur de conversion standard utilisé pour estimer les Couples-Année de Protection couverts (une unité de l'intrant = une unité de la méthode).</p>
             </div>
             </div>
             <div class="p-4 border-t border-slate-100 bg-white shrink-0 space-y-2">
@@ -2101,7 +2142,7 @@
         </div>
         <form id="population-form" class="flex flex-col min-h-0">
             <div class="p-4 overflow-y-auto space-y-3">
-                <p class="text-xs text-slate-500">Sert à calculer les CAP livrés pour 1 000 femmes par district. Laissez l’effectif vide pour effacer la population d’un district.</p>
+                <p class="text-xs text-slate-500">Sert à calculer les CAP couverts pour 1 000 femmes par district. Laissez l’effectif vide pour effacer la population d’un district.</p>
                 <div class="overflow-x-auto"><table class="w-full text-left text-xs">
                     <thead><tr class="text-slate-500"><th class="py-2 pr-2">District</th><th class="py-2 pr-2">CSB</th><th class="py-2 pr-2">Femmes 15-49 ans</th><th class="py-2">Année de référence</th></tr></thead>
                     <tbody id="population-rows"></tbody>
@@ -2308,6 +2349,6 @@
     <script src="dashboard-notice.js?v=1bdc6e1598"></script>
     <script src="layout-nav.js?v=40b93e2a36"></script>
     <script src="motion.js?v=7bd162fd50"></script>
-    <script src="app-entry.js?v=6098e15f20"></script>
+    <script src="app-entry.js?v=7e47a90e4d"></script>
 </body>
 </html>

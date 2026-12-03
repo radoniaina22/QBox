@@ -2390,7 +2390,7 @@
         } finally { if (sessionGeneration === requestGeneration) $('planning-print-button').disabled = false; }
     }
 
-    // ---------- Couples-Année de Protection (CAP) livrés (écran Statistiques) — style : delivery-stats.css (ds-cyp-*) ----------
+    // ---------- Couples-Année de Protection (CAP) couverts (écran Statistiques) — style : delivery-stats.css (ds-cyp-*) ----------
     // Données : qbox_cyp_estimate (quantités livrées × facteur standard de la méthode de l'intrant, document
     // « Facteurs de conversion standards »). Estimation des CAP *livrés* (aux CSB par défaut), pas des clientes servies.
     // Période et origine : celles du bandeau des statistiques (statsPeriod, deliveryStatsSource) ; refreshCyp est
@@ -2414,6 +2414,12 @@
     let cypState = null;
     let cypTab = 'products';
     let statsPrintOpen = false;
+    // CAP par année (bloc en tête de la section CAP) : toutes les années d'utilisation, sans tenir compte de la période.
+    // Relu seulement quand la portée, l'origine ou « autres sites » changent (clé cypYears.key).
+    const CYP_YEAR_TABS = ['families', 'products', 'districts'];
+    let cypYears = null;
+    let cypYearsSequence = 0;
+    let cypYearsTab = 'families';
 
     function cypValue(value) {
         // Espace insécable ordinaire : l'espace fine (U+202F) n'est pas dessinée par la police des grands chiffres.
@@ -2437,6 +2443,9 @@
         for (const id of ['cyp-summary', 'cyp-months', 'cyp-methods', 'cyp-table', 'cyp-unmapped']) $(id).replaceChildren();
         $('cyp-export').disabled = true;
         $('cyp-print').disabled = true;
+        $('stats-hero-cyp').textContent = '—';
+        $('stats-hero-cyp-hint').textContent = 'Couples-Année de Protection, estimation';
+        $('stats-tab-cyp-note').textContent = 'CAP couverts par année et par période';
     }
 
     async function refreshCyp() {
@@ -2446,10 +2455,16 @@
         $('cyp-populations').hidden = cypTab !== 'districts' || !hasRole(POPULATION_ROLES);
         // Portée commune à tout l'écran Statistiques (statsScopeAll, 05-statistiques-livraison.js).
         const all = statsScopeAll();
-        if (!port && !all) { status.textContent = 'Aucun site disponible.'; return; }
+        if (!port && !all) {
+            status.textContent = 'Aucun site disponible.';
+            cypYears = null;
+            renderCypYears();
+            return;
+        }
+        const csbOnly = !$('cyp-include-other').checked;
+        refreshCypYears(port, all, csbOnly);
         const period = statsPeriod();
         if (period.error) { status.textContent = period.error; return; }
-        const csbOnly = !$('cyp-include-other').checked;
         status.textContent = 'Calcul des CAP…';
         try {
             const data = await api('/rest/v1/rpc/qbox_cyp_estimate', {
@@ -2471,6 +2486,10 @@
     function renderCyp() {
         const { data } = cypState;
         const totals = data.totals || {};
+        // Grand chiffre du bandeau et note de l'onglet : CAP couverts sur la période choisie.
+        $('stats-hero-cyp').textContent = cypValue(totals.cyp);
+        $('stats-hero-cyp-hint').textContent = `estimation · ${cypState.csbOnly ? 'livraisons aux CSB' : 'tous les destinataires'}`;
+        $('stats-tab-cyp-note').textContent = `${cypValue(totals.cyp)} CAP sur la période · ${dsNumber(totals.districts)} district(s)`;
         renderCypSummary(totals, data.months || []);
         renderCypMonths(data.months || []);
         renderCypMethods(data.products || [], Number(totals.cyp || 0));
@@ -2505,7 +2524,7 @@
         const period = totals.first_date ? `Du ${dsDate(totals.first_date)} au ${dsDate(totals.last_date)}` : 'Aucune livraison comptée';
         const main = dsElement('div', 'ds-cyp-kpi ds-cyp-kpi-main');
         const head = dsElement('span', 'ds-cyp-kpi-label');
-        head.append(dsIcon('ph-shield-check'), dsElement('span', '', 'CAP livrés (estimation)'));
+        head.append(dsIcon('ph-shield-check'), dsElement('span', '', 'CAP couverts (estimation)'));
         const value = dsElement('strong', 'ds-cyp-kpi-value', cypValue(totals.cyp));
         value.append(dsElement('small', '', 'CAP'));
         main.append(head, value, dsElement('span', 'ds-cyp-kpi-hint', period));
@@ -2524,9 +2543,9 @@
         const container = $('cyp-months');
         const values = months.map(month => Number(month.cyp) || 0);
         const max = Math.max(...values, 0);
-        container.append(cypCardHead('ph-chart-bar', 'Évolution mensuelle', 'CAP livrés chaque mois · survolez une barre pour la valeur.'));
+        container.append(cypCardHead('ph-chart-bar', 'Évolution mensuelle', 'CAP couverts chaque mois · survolez une barre pour la valeur.'));
         if (!months.length || max <= 0) {
-            container.append(dsElement('p', 'ds-empty', 'Aucun CAP livré sur cette période.'));
+            container.append(dsElement('p', 'ds-empty', 'Aucun CAP couvert sur cette période.'));
             return;
         }
         const active = values.filter(value => value > 0);
@@ -2545,7 +2564,7 @@
         mean.style.bottom = `${average * 100 / max}%`;
         axis.append(mean);
         const list = dsElement('ol', months.length > 12 ? 'ds-cyp-bars ds-cyp-bars-dense' : 'ds-cyp-bars');
-        list.setAttribute('aria-label', 'CAP livrés par mois');
+        list.setAttribute('aria-label', 'CAP couverts par mois');
         months.forEach((month, index) => {
             const item = dsElement('li', index === best ? 'ds-cyp-bar ds-cyp-bar-best' : 'ds-cyp-bar');
             const label = `${dsMonth(month.month, true)} : ${cypValue(month.cyp)} CAP`;
@@ -2572,7 +2591,7 @@
     // Répartition des CAP par famille de méthodes : barre segmentée, légende avec valeurs, part de longue durée.
     function renderCypMethods(products, total) {
         const container = $('cyp-methods');
-        container.append(cypCardHead('ph-chart-pie-slice', 'Répartition par méthode', 'Part des CAP livrés par famille de méthodes contraceptives.'));
+        container.append(cypCardHead('ph-chart-pie-slice', 'Répartition par méthode', 'Part des CAP couverts par famille de méthodes contraceptives.'));
         const groups = new Map();
         for (const product of products) {
             const family = cypFamily(product.method);
@@ -2583,7 +2602,7 @@
         }
         const rows = CYP_FAMILIES.map(family => groups.get(family.key)).filter(group => group && group.cyp > 0);
         if (!rows.length || total <= 0) {
-            container.append(dsElement('p', 'ds-empty', 'Aucun CAP livré sur cette période.'));
+            container.append(dsElement('p', 'ds-empty', 'Aucun CAP couvert sur cette période.'));
             return;
         }
         const bar = dsElement('div', 'ds-cyp-mix');
@@ -2705,7 +2724,7 @@
         const query = cypTab === 'destinations' ? String($('cyp-search').value ?? '') : '';
         const model = cypRows(cypState.data, cypTab, query);
         // Avec une recherche, le total affiché reste celui de toute la période (part calculée sur le grand total).
-        cypTableElement(table, model, query.trim() ? 'Aucun CSB ne correspond à la recherche.' : 'Aucun CAP livré sur cette période.');
+        cypTableElement(table, model, query.trim() ? 'Aucun CSB ne correspond à la recherche.' : 'Aucun CAP couvert sur cette période.');
     }
 
     function exportCyp() {
@@ -2718,20 +2737,239 @@
         if (!cypState) return;
         const { data, period, scope, csbOnly, source } = cypState;
         const report = $('stats-print-content');
-        report.replaceChildren(planningPrintHeader('COUPLES-ANNÉE DE PROTECTION LIVRÉS', null, { name: scope },
+        report.replaceChildren(planningPrintHeader('COUPLES-ANNÉE DE PROTECTION COUVERTS', null, { name: scope },
             `Période : ${period.label}`));
-        report.append(dsElement('h1', '', 'Estimation des Couples-Année de Protection (CAP) livrés'),
+        report.append(dsElement('h1', '', 'Estimation des Couples-Année de Protection (CAP) couverts'),
             dsElement('p', '', `${scope} · ${period.label} · ${csbOnly ? 'livraisons aux CSB' : 'tous les destinataires'} · ${source}.`),
             dsElement('p', '', 'CAP = quantité livrée × facteur de conversion standard de la méthode (document « Facteurs de conversion standards »). '
-                + 'Il s’agit des CAP livrés aux structures, et non des CAP des clientes servies.'),
+                + 'Il s’agit des CAP couverts par les intrants livrés aux structures, et non des CAP des clientes servies.'),
             dsElement('p', 'stats-print-total', `Total : ${cypValue(data.totals?.cyp)} CAP · ${dsNumber(data.totals?.destinations)} destinataire(s) · ${dsNumber(data.totals?.districts)} district(s)`));
+        if (cypYears?.data?.years?.length) {
+            report.append(dsElement('h2', '', 'CAP couverts par année (toutes les années d’utilisation)'));
+            for (const key of ['families', 'products'])
+                report.append(cypYearsTable(dsElement('table'), cypYearsModel(cypYears.data, key)));
+            report.append(dsElement('h2', '', `Détail de la période : ${period.label}`));
+        }
         for (const tab of CYP_TABS) {
             report.append(dsElement('h2', '', tab.label));
             report.append(cypTableElement(dsElement('table'), cypRows(data, tab.key), 'Aucune donnée.', false));
         }
         const unmapped = data.unmapped || [];
         if (unmapped.length) report.append(dsElement('p', '', `Non comptés (sans méthode CAP) : ${unmapped.map(item => `${item.name} (${dsNumber(item.quantity)})`).join(', ')}.`));
-        showStatsPrint('Aperçu · Couples-Année de Protection livrés');
+        showStatsPrint('Aperçu · Couples-Année de Protection couverts');
+    }
+
+    // ---------- CAP par année ----------
+    async function refreshCypYears(port, all, csbOnly) {
+        const key = [sessionGeneration, all ? '*' : port, deliveryStatsSource, csbOnly].join('|');
+        // Même portée et origine : lecture en cours, ou résultat de moins de 5 minutes (changement de période seul).
+        if (cypYears?.key === key && (cypYears.loading || Date.now() - cypYears.at < 300000)) {
+            if (cypYears.data) renderCypYears();
+            return;
+        }
+        const sequence = ++cypYearsSequence, requestGeneration = sessionGeneration;
+        cypYears = { key, data: null, loading: true };
+        renderCypYears();
+        $('cyp-years-status').textContent = 'Calcul des CAP par année…';
+        try {
+            const data = await api('/rest/v1/rpc/qbox_cyp_yearly',
+                { selected_port: all ? null : port, source_filter: deliveryStatsSource, csb_only: csbOnly }, true);
+            if (sequence !== cypYearsSequence || activeView !== 'statistics' || sessionGeneration !== requestGeneration || cypYears?.key !== key) {
+                if (sequence === cypYearsSequence && cypYears?.key === key) cypYears = null;
+                return;
+            }
+            cypYears = { key, data: data || {}, at: Date.now() };
+            renderCypYears();
+        } catch (error) {
+            if (sequence === cypYearsSequence && sessionGeneration === requestGeneration) {
+                cypYears = null;
+                $('cyp-years-status').textContent = `CAP par année indisponibles : ${error.message}`;
+            }
+        }
+    }
+
+    // Années affichées : de la première livraison comptée à l'année en cours, années sans livraison comprises.
+    function cypYearList(data) {
+        const rows = data?.years || [];
+        if (!rows.length) return [];
+        const byYear = new Map(rows.map(row => [Number(row.year), row]));
+        const current = Number(dsToday().slice(0, 4));
+        const first = Number(rows[0].year), last = Math.max(current, Number(rows.at(-1).year));
+        const years = [];
+        for (let year = first; year <= last; year++)
+            years.push(byYear.get(year) || { year, cyp: 0, deliveries: 0, destinations: 0, districts: 0, months: 0, products: {}, by_district: {} });
+        return years;
+    }
+
+    // Période du bandeau correspondant exactement à une année (carte mise en avant).
+    function cypYearSelected(year) {
+        const period = statsPeriod(), today = dsToday();
+        if (period.from !== `${year}-01-01`) return false;
+        return period.to === `${year}-12-31` || (String(year) === today.slice(0, 4) && period.to === today);
+    }
+
+    // Clic sur une année : la période de tout l'écran devient cette année (nouveau clic : tout l'historique).
+    function selectCypYear(year) {
+        const current = dsToday().slice(0, 4);
+        if (cypYearSelected(year)) $('delivery-stats-period').value = 'all';
+        else if (String(year) === current) $('delivery-stats-period').value = 'year';
+        else {
+            $('delivery-stats-period').value = 'custom';
+            $('delivery-stats-from').value = `${year}-01-01`;
+            $('delivery-stats-to').value = `${year}-12-31`;
+        }
+        changeStatsPeriod();
+    }
+
+    function cypYearFamilies(year, products) {
+        const methods = new Map(products.map(product => [String(product.product_id), product.method]));
+        const totals = new Map();
+        for (const [productId, cyp] of Object.entries(year.products || {})) {
+            const family = cypFamily(methods.get(productId));
+            totals.set(family.key, (totals.get(family.key) || 0) + Number(cyp || 0));
+        }
+        return CYP_FAMILIES.map(family => ({ family, cyp: totals.get(family.key) || 0 })).filter(item => item.cyp > 0);
+    }
+
+    function renderCypYears() {
+        const cards = $('cyp-years-cards');
+        cards.replaceChildren();
+        $('cyp-years-table').replaceChildren();
+        $('cyp-years-export').disabled = true;
+        for (const tab of CYP_YEAR_TABS) $(`cyp-years-tab-${tab}`).setAttribute('aria-selected', String(tab === cypYearsTab));
+        const data = cypYears?.data;
+        if (!data) return;
+        const years = cypYearList(data);
+        if (!years.length) {
+            cards.append(dsElement('p', 'ds-empty', 'Aucun CAP couvert pour cette portée et cette origine.'));
+            $('cyp-years-status').textContent = 'Aucune année d’utilisation avec des CAP couverts.';
+            return;
+        }
+        const max = Math.max(...years.map(year => Number(year.cyp) || 0), 0);
+        const current = Number(dsToday().slice(0, 4));
+        const products = data.products || [];
+        years.forEach((year, index) => {
+            const value = Number(year.cyp) || 0;
+            const card = dsElement('button', 'ds-cyp-year');
+            card.type = 'button';
+            card.setAttribute('aria-pressed', String(cypYearSelected(year.year)));
+            card.title = cypYearSelected(year.year) ? 'Revenir à tout l’historique' : `Afficher le détail de ${year.year}`;
+            card.addEventListener('click', () => selectCypYear(year.year));
+            const head = dsElement('span', 'ds-cyp-year-head');
+            head.append(dsElement('b', 'ds-cyp-year-label', String(year.year)));
+            if (Number(year.year) === current) head.append(dsElement('span', 'ds-cyp-year-tag', `en cours · au ${dsDate(dsToday()).slice(0, 5)}`));
+            else if (index === 0 && year.first_date && String(year.first_date).slice(5) !== '01-01')
+                head.append(dsElement('span', 'ds-cyp-year-tag', `depuis le ${dsDate(year.first_date).slice(0, 5)}`));
+            const amount = dsElement('strong', 'ds-cyp-year-value', cypValue(value));
+            amount.append(dsElement('small', '', 'CAP'));
+            card.append(head, amount);
+            // Évolution par rapport à l'année précédente (année en cours : comparaison d'une année incomplète, signalée).
+            const previous = index > 0 ? Number(years[index - 1].cyp) || 0 : null;
+            if (previous !== null) {
+                const delta = dsElement('span', 'ds-cyp-year-delta');
+                if (previous > 0) {
+                    const change = (value - previous) * 100 / previous;
+                    delta.classList.add(change >= 0 ? 'ds-up' : 'ds-down');
+                    delta.textContent = `${change >= 0 ? '▲ +' : '▼ −'}${Math.abs(change).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % vs ${years[index - 1].year}`;
+                } else delta.textContent = `nouveau vs ${years[index - 1].year}`;
+                if (Number(year.year) === current) delta.title = 'Année en cours, incomplète.';
+                card.append(delta);
+            } else card.append(dsElement('span', 'ds-cyp-year-delta', 'première année'));
+            const meter = dsElement('span', 'ds-cyp-year-meter');
+            meter.setAttribute('aria-hidden', 'true');
+            for (const item of cypYearFamilies(year, products)) {
+                const segment = dsElement('i', `ds-cyp-f-${item.family.key}`);
+                segment.style.width = `${max > 0 ? item.cyp * 100 / max : 0}%`;
+                segment.title = `${item.family.label} : ${cypValue(item.cyp)} CAP`;
+                meter.append(segment);
+            }
+            card.append(meter, dsElement('span', 'ds-cyp-year-hint', value > 0
+                ? `${dsNumber(year.destinations)} destinataire(s) · ${dsNumber(year.deliveries)} livraison(s) · ≈ ${cypValue(value / Math.max(1, Number(year.months) || 1))} CAP / mois actif`
+                : 'Aucune livraison comptée'));
+            cards.append(card);
+        });
+        renderCypYearsTable();
+        const best = years.reduce((top, year) => Number(year.cyp) > Number(top.cyp) ? year : top, years[0]);
+        $('cyp-years-status').textContent = `${years.length} année(s) d’utilisation · ${cypValue(data.totals?.cyp)} CAP au total · meilleure année : ${best.year}`
+            + ' · cliquez sur une année pour en afficher le détail.';
+    }
+
+    function setCypYearsTab(key) {
+        if (!CYP_YEAR_TABS.includes(key)) return;
+        cypYearsTab = key;
+        for (const tab of CYP_YEAR_TABS) $(`cyp-years-tab-${tab}`).setAttribute('aria-selected', String(tab === key));
+        renderCypYearsTable();
+    }
+
+    // Tableau regroupement × années : une colonne par année, total à droite, ligne de total en bas.
+    function cypYearsModel(data, key) {
+        const years = cypYearList(data);
+        const products = data.products || [];
+        let rows;
+        if (key === 'products') {
+            rows = products.map(product => ({ name: product.name, family: cypFamily(product.method).key,
+                values: years.map(year => Number(year.products?.[product.product_id] || 0)) }));
+        } else if (key === 'districts') {
+            rows = (data.districts || []).map(district => ({ name: district.district || 'Sans district',
+                values: years.map(year => Number(year.by_district?.[district.district] || 0)) }));
+        } else {
+            rows = CYP_FAMILIES.map(family => ({ name: family.label, family: family.key,
+                values: years.map(year => cypYearFamilies(year, products).find(item => item.family.key === family.key)?.cyp || 0) }))
+                .filter(row => row.values.some(value => value > 0));
+        }
+        const label = { families: 'Méthode', products: 'Intrant', districts: 'District' }[key] || 'Méthode';
+        return { label, years: years.map(year => String(year.year)), rows,
+            totals: years.map(year => Number(year.cyp) || 0), total: Number(data.totals?.cyp || 0) };
+    }
+
+    function cypYearsTable(table, model) {
+        const thead = dsElement('thead'), header = dsElement('tr');
+        header.append(dsElement('th', '', model.label));
+        for (const year of model.years) header.append(dsElement('th', 'ds-num', year));
+        header.append(dsElement('th', 'ds-num', 'Total'));
+        thead.append(header);
+        const tbody = dsElement('tbody');
+        for (const row of model.rows) {
+            const tr = dsElement('tr');
+            const name = dsElement('td', 'ds-cyp-name');
+            if (row.family) {
+                const chip = dsElement('span', `ds-cyp-method ds-cyp-f-${row.family}`);
+                chip.append(dsElement('i', 'ds-cyp-swatch'), dsElement('span', '', row.name));
+                name.append(chip);
+            } else name.textContent = row.name;
+            tr.append(name);
+            for (const value of row.values) tr.append(dsElement('td', value > 0 ? 'ds-num' : 'ds-num ds-cyp-zero', value > 0 ? cypValue(value) : '—'));
+            tr.append(dsElement('td', 'ds-num ds-cyp-years-total', cypValue(row.values.reduce((sum, value) => sum + value, 0))));
+            tbody.append(tr);
+        }
+        if (!model.rows.length) {
+            const tr = dsElement('tr'), cell = dsElement('td', 'ds-empty', 'Aucun CAP couvert.');
+            cell.colSpan = model.years.length + 2;
+            tr.append(cell);
+            tbody.append(tr);
+        } else {
+            const tr = dsElement('tr', 'ds-cyp-total');
+            tr.append(dsElement('td', '', 'Total'));
+            for (const value of model.totals) tr.append(dsElement('td', 'ds-num', cypValue(value)));
+            tr.append(dsElement('td', 'ds-num', cypValue(model.total)));
+            tbody.append(tr);
+        }
+        table.replaceChildren(thead, tbody);
+        return table;
+    }
+
+    function renderCypYearsTable() {
+        const table = $('cyp-years-table');
+        const data = cypYears?.data;
+        if (!data || !(data.years || []).length) { table.replaceChildren(); $('cyp-years-export').disabled = true; return; }
+        cypYearsTable(table, cypYearsModel(data, cypYearsTab));
+        $('cyp-years-export').disabled = false;
+    }
+
+    function exportCypYears() {
+        if (!cypYears?.data) return;
+        const label = { families: 'methode', products: 'intrant', districts: 'district' }[cypYearsTab];
+        downloadTableCsv($('cyp-years-table'), tableCsvFileName(`cap-par-annee-${label}`, statsScopeLabel()));
     }
 
     // Ouvre l'aperçu commun de l'écran Statistiques (statistiques de livraison ou CAP), contenu déjà rempli.
@@ -4868,7 +5106,7 @@
         return { from: null, to: null, label: 'Tout l’historique' };
     }
 
-    // Période choisie en haut de l'écran Statistiques : statistiques de livraison et CAP livrés.
+    // Période choisie en haut de l'écran Statistiques : statistiques de livraison et CAP couverts.
     function statsPeriod() {
         return dsPeriod($('delivery-stats-period').value);
     }
@@ -5095,12 +5333,26 @@
         refreshDeliveryStats();
     }
 
+    // Onglets de l'écran Statistiques : couverture contraceptive (section CAP) ou détail des livraisons.
+    // Les deux sont calculés à chaque actualisation ; l'onglet ne fait que montrer l'un ou l'autre.
+    const STATS_TABS = ['cyp', 'deliveries'];
+    let statsTab = 'cyp';
+
+    function setStatsTab(key) {
+        if (!STATS_TABS.includes(key)) return;
+        statsTab = key;
+        for (const tab of STATS_TABS) $(`stats-tab-${tab}`).setAttribute('aria-selected', String(tab === key));
+        $('cyp').hidden = key !== 'cyp';
+        $('delivery-stats-detail').hidden = key !== 'deliveries';
+    }
+
     function clearDeliveryStats() {
         for (const id of ['delivery-stats-kpis', 'delivery-stats-mix', 'delivery-stats-legend', 'delivery-stats-months',
             'delivery-stats-products', 'delivery-stats-districts', 'delivery-stats-matrix']) $(id).replaceChildren();
         $('delivery-stats-total').dataset.count = '';
         $('delivery-stats-total').textContent = '—';
         $('delivery-stats-total-hint').textContent = 'unités, tous intrants confondus';
+        $('stats-tab-deliveries-note').textContent = 'Quantités par mois, intrant et district';
         $('delivery-stats-export').disabled = true;
         $('delivery-stats-print').disabled = true;
         deliveryStatsState = null;
@@ -5124,7 +5376,7 @@
         const status = $('delivery-stats-status');
         $('stats-scope-wrap').hidden = !hasRole(STATS_ALL_SITES_ROLES);
         clearDeliveryStats();
-        // Même portée, période et origine pour l'estimation des CAP livrés (05-couples-annee-protection.js).
+        // Même portée, période et origine pour l'estimation des CAP couverts (05-couples-annee-protection.js).
         refreshCyp();
         const all = statsScopeAll();
         $('delivery-stats-heading').textContent = all ? 'Ce que le réseau a livré' : 'Ce que le drone port a livré';
@@ -5153,6 +5405,7 @@
         $('delivery-stats-total-hint').textContent = totals.first_date
             ? `unités, tous intrants confondus · du ${dsDate(totals.first_date)} au ${dsDate(totals.last_date)}`
             : 'aucune livraison sur cette période';
+        $('stats-tab-deliveries-note').textContent = `${dsNumber(totals.quantity || 0)} unités · ${dsNumber(totals.deliveries || 0)} livraison(s)`;
         renderDeliveryStatsKpis(data, total);
         renderDeliveryStatsMix(data, total);
         renderDeliveryStatsMonths(data);
@@ -11150,8 +11403,8 @@
             ['Ruptures', 'ph-warning-octagon', sum('stockouts'), 'Intrants à zéro sur un site', sum('stockouts') ? 'nv-alert' : ''],
             ['Sous le seuil', 'ph-trend-down', sum('below_threshold'), 'Ruptures comprises', sum('below_threshold') ? 'nv-warn' : ''],
             ['Lots périmés', 'ph-calendar-x', sum('expired_lots'), `${sum('expiring_lots')} autre(s) sous 3 mois`, sum('expired_lots') ? 'nv-alert' : ''],
-            // CAP livrés aux CSB depuis le 1er janvier (estimation, détail dans l'écran Statistiques).
-            ['CAP livrés', 'ph-shield-check', nationalCyp(data.cyp_year),
+            // CAP couverts aux CSB depuis le 1er janvier (estimation, détail dans l'écran Statistiques).
+            ['CAP couverts', 'ph-shield-check', nationalCyp(data.cyp_year),
                 `aux CSB depuis le ${data.cyp_year_start ? String(data.cyp_year_start).slice(8, 10) + '/' + String(data.cyp_year_start).slice(5, 7) + '/' + String(data.cyp_year_start).slice(0, 4) : '1er janvier'} (estimation)`, 'nv-good']
         ]) {
             const tile = nationalElement('div', `nv-kpi ${tone}`.trim());
@@ -11229,8 +11482,8 @@
             }
             if (site.site_type !== 'storage') {
                 const cyp = nationalElement('li', 'nv-cyp');
-                cyp.title = 'Couples-Année de Protection livrés aux CSB depuis le 1er janvier (estimation)';
-                cyp.append(nationalIcon('ph-shield-check'), nationalElement('b', '', nationalCyp(site.cyp_year)), nationalElement('span', '', 'CAP livrés cette année'));
+                cyp.title = 'Couples-Année de Protection couverts par les livraisons aux CSB depuis le 1er janvier (estimation)';
+                cyp.append(nationalIcon('ph-shield-check'), nationalElement('b', '', nationalCyp(site.cyp_year)), nationalElement('span', '', 'CAP couverts cette année'));
                 facts.append(cyp);
             }
             const open = nationalElement('span', 'nv-open', 'Ouvrir le tableau de bord');
@@ -11783,12 +12036,15 @@
         for (const id of ['population-close', 'population-cancel']) $(id).addEventListener('click', closePopulations);
         $('population-form').addEventListener('submit', submitPopulations);
         for (const id of HISTORY_COLLAPSIBLES) $(`${id}-toggle`).addEventListener('click', () => toggleHistoryBlock(id));
-        // Couples-Année de Protection livrés (05-couples-annee-protection.js).
+        // Couples-Année de Protection couverts (05-couples-annee-protection.js).
         $('cyp-include-other').addEventListener('change', refreshCyp);
         for (const tab of ['products', 'districts', 'destinations']) $(`cyp-tab-${tab}`).addEventListener('click', () => setCypTab(tab));
         $('cyp-search').addEventListener('input', renderCypTable);
         $('cyp-export').addEventListener('click', exportCyp);
         $('cyp-print').addEventListener('click', openCypPrint);
+        for (const tab of CYP_YEAR_TABS) $(`cyp-years-tab-${tab}`).addEventListener('click', () => setCypYearsTab(tab));
+        $('cyp-years-export').addEventListener('click', exportCypYears);
+        for (const tab of STATS_TABS) $(`stats-tab-${tab}`).addEventListener('click', () => setStatsTab(tab));
         $('stats-print-confirm').addEventListener('click', printStats);
         $('stats-print-close').addEventListener('click', closeStatsPrint);
         $('legacy-deliveries-filters').addEventListener('submit', event => { event.preventDefault(); refreshLegacyDeliveries(true); });
