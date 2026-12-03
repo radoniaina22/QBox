@@ -418,6 +418,13 @@ body {
         .transfer-history-badge { flex: none; padding: .3rem .6rem; border-radius: 999px; font-size: .65rem; font-weight: 800; }
         .transfer-history-badge-incoming { background: #dcfce7; color: #166534; }
         .transfer-history-badge-outgoing { background: #e0f2fe; color: #075985; }
+        .transfer-history-badge-exit { background: #fef3c7; color: #92400e; }
+        .transfer-history-side { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+        .transfer-history-print { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .7rem; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #0f172a; font-size: .67rem; font-weight: 800; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
+        .transfer-history-print:hover { border-color: #0f172a; background: #f1f5f9; }
+        .transfer-history-print i { font-size: .9rem; }
+        .transfer-history-observation { margin: 0 1rem .75rem; padding: .55rem .75rem; border-left: 3px solid #f59e0b; border-radius: .5rem; background: #fffbeb; color: #475569; font-size: .72rem; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+        .transfer-history-observation strong { color: #0f172a; }
         .transfer-history-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: 0; padding: .85rem 1rem; }
         .transfer-history-route dt { color: #64748b; font-size: .65rem; font-weight: 700; }
         .transfer-history-route dd { margin: .2rem 0 0; color: #1e293b; font-size: .75rem; font-weight: 700; overflow-wrap: anywhere; }

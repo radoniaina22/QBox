@@ -27,15 +27,16 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=d3ba07eddf">
+    <link rel="stylesheet" href="styles.css?v=c5f083e4b8">
     <link rel="stylesheet" href="modern-theme.css?v=8a96b8be4f">
-    <link rel="stylesheet" href="dark-theme.css?v=5c6c497a0a">
+    <link rel="stylesheet" href="dark-theme.css?v=f7a9404307">
     <link rel="stylesheet" href="motion.css?v=1251c2b346">
     <link rel="stylesheet" href="national-view.css?v=12016aaa5e">
     <link rel="stylesheet" href="logistics-report.css?v=2e0cfd87ed">
     <link rel="stylesheet" href="delivery-stats.css?v=fd81c8d3ea">
     <link rel="stylesheet" href="stock-history.css?v=9af34fe94c">
     <link rel="stylesheet" href="technical-stats.css?v=c52ea671bb">
+    <link rel="stylesheet" href="analysis.css?v=8832e4efc8">
     <!-- Tailwind compilé (npm run build:assets), chargé en dernier comme l'ancien CDN -->
     <link rel="stylesheet" href="tailwind.css?v=33eba37559">
     <script src="theme-toggle.js?v=f439f0b4ec"></script>
@@ -181,6 +182,10 @@
                     <i class="ph ph-airplane-tilt text-base mr-3 shrink-0"></i>
                     <span>Statistiques techniques</span>
                 </button>
+                <button id="nav-analysis" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
+                    <i class="ph ph-chart-pie-slice text-base mr-3 shrink-0"></i>
+                    <span>Analyse</span>
+                </button>
                 <details class="sidebar-group">
                     <summary>
                         <i class="ph ph-package" aria-hidden="true"></i>
@@ -255,7 +260,7 @@
                             <span>Expéditions Terrestres</span>
                         </button>
                         <button id="nav-transfers" type="button" class="nav-item postgres-hidden w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
-                            <i class="ph ph-arrows-left-right text-base mr-3 shrink-0 text-sky-400"></i><span>Transferts & expéditions</span>
+                            <i class="ph ph-arrows-left-right text-base mr-3 shrink-0 text-sky-400"></i><span>Transferts & sorties</span>
                         </button>
                         <button id="nav-history" class="nav-item w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800">
                             <i class="ph ph-clock-counter-clockwise text-base mr-3 shrink-0 text-emerald-400"></i>
@@ -1389,19 +1394,117 @@
                     </div>
                 </section>
 
+                <!-- Analyse des flux du site sélectionné (qbox_flow_analysis ; code : 12-analyse.js ; style : analysis.css, préfixe an-) -->
+                <section id="view-analysis" class="tab-content hidden">
+                    <div class="an no-print">
+                        <header class="an-hero">
+                            <div class="an-hero-text">
+                                <span class="an-eyebrow"><i class="ph ph-chart-pie-slice" aria-hidden="true"></i>Analyse des flux</span>
+                                <h3>Analyse des intrants</h3>
+                                <p class="an-hero-sub">Entrées et sorties de chaque intrant sur le site, puis quantités livrées par district et par CSB, sur la période choisie.</p>
+                                <p id="analysis-status" class="an-status" role="status" aria-live="polite"></p>
+                            </div>
+                            <div class="an-site">
+                                <span id="analysis-site-type" class="an-site-type">Site analysé</span>
+                                <strong id="analysis-site">—</strong>
+                                <span id="analysis-period-label" class="an-site-period"></span>
+                            </div>
+                        </header>
+
+                        <div class="an-toolbar">
+                            <div class="an-presets" role="group" aria-label="Période de l’analyse">
+                                <button id="analysis-preset-month" type="button" aria-pressed="false"><i class="ph ph-calendar-blank" aria-hidden="true"></i>Mois en cours</button>
+                                <button id="analysis-preset-last-month" type="button" aria-pressed="false"><i class="ph ph-calendar-check" aria-hidden="true"></i>Mois précédent</button>
+                                <button id="analysis-preset-year" type="button" aria-pressed="true"><i class="ph ph-calendar" aria-hidden="true"></i>Année en cours</button>
+                                <button id="analysis-preset-all" type="button" aria-pressed="false"><i class="ph ph-clock-counter-clockwise" aria-hidden="true"></i>Depuis le début</button>
+                            </div>
+                            <div class="an-period">
+                                <div class="an-range" role="group" aria-label="Intervalle de dates">
+                                    <label><span>Du</span><input id="analysis-from" type="date"></label>
+                                    <i class="ph ph-arrow-right" aria-hidden="true"></i>
+                                    <label><span>Au</span><input id="analysis-to" type="date"></label>
+                                </div>
+                                <span class="an-or" aria-hidden="true">ou</span>
+                                <label id="analysis-planning-box" class="an-planning" title="La période devient celle du planning choisi">
+                                    <i class="ph ph-clipboard-text" aria-hidden="true"></i><span>Planning</span>
+                                    <select id="analysis-planning" aria-label="Période d’un planning"><option value="">Choisir un planning…</option></select>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="analysis-kpis" class="an-kpis"></div>
+
+                        <section class="an-card" aria-labelledby="analysis-flow-title">
+                            <div class="an-card-head">
+                                <span class="an-card-icon an-card-icon-flow"><i class="ph ph-arrows-down-up" aria-hidden="true"></i></span>
+                                <div class="an-card-title">
+                                    <h4 id="analysis-flow-title">Entrées et sorties par intrant</h4>
+                                    <p id="analysis-flow-summary"></p>
+                                </div>
+                                <div class="an-card-actions">
+                                    <label class="an-search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><input id="analysis-flow-search" type="search" placeholder="Rechercher un intrant" aria-label="Rechercher un intrant"></label>
+                                    <button id="analysis-flow-csv" type="button" class="an-ghost"><i class="ph ph-file-csv" aria-hidden="true"></i>CSV</button>
+                                </div>
+                            </div>
+                            <div class="an-table-wrap">
+                                <table id="analysis-flow-table" class="an-table an-flow-table">
+                                    <thead id="analysis-flow-head"></thead>
+                                    <tbody id="analysis-flow-body"></tbody>
+                                </table>
+                            </div>
+                            <p class="an-note"><i class="ph ph-info" aria-hidden="true"></i>Vols drone et expéditions comptés en net (une annulation rend la quantité au stock). Autres entrées : soldes initiaux, remises en stock, inventaires en hausse ; autres sorties : mises en quarantaine, inventaires en baisse. Les sorties d’avant Q.box web (Excel) ne passent pas par le stock et n’apparaissent pas ici.</p>
+                        </section>
+
+                        <section id="analysis-delivery-card" class="an-card" aria-labelledby="analysis-delivery-title">
+                            <div class="an-card-head">
+                                <span class="an-card-icon an-card-icon-map"><i class="ph ph-map-trifold" aria-hidden="true"></i></span>
+                                <div class="an-card-title">
+                                    <h4 id="analysis-delivery-title">Livraisons par district et par CSB</h4>
+                                    <p id="analysis-delivery-summary"></p>
+                                </div>
+                                <div class="an-card-actions">
+                                    <div class="an-segment" role="group" aria-label="Origine des livraisons">
+                                        <button id="analysis-source-all" type="button" aria-pressed="true">Tout</button>
+                                        <button id="analysis-source-app" type="button" aria-pressed="false">Q.box web</button>
+                                        <button id="analysis-source-legacy" type="button" aria-pressed="false">Avant Q.box web</button>
+                                    </div>
+                                    <button id="analysis-expand" type="button" class="an-ghost" data-open="false"><i class="ph ph-arrows-out-simple" aria-hidden="true"></i><span>Tout déplier</span></button>
+                                    <button id="analysis-delivery-csv" type="button" class="an-ghost"><i class="ph ph-file-csv" aria-hidden="true"></i>CSV</button>
+                                </div>
+                            </div>
+                            <div id="analysis-plan-legend" class="an-plan-legend" hidden>
+                                <span class="an-plan-legend-title"><i class="ph ph-target" aria-hidden="true"></i>Comparé au planning</span>
+                                <span class="an-plan an-plan-done" data-plan="Livré"></span><span>quantité prévue livrée</span>
+                                <span class="an-plan an-plan-left" data-plan="Reste N"></span><span>quantité prévue non livrée</span>
+                                <span class="an-plan an-plan-over" data-plan="+N au-delà"></span><span>envoi supérieur au prévu</span>
+                                <span class="an-plan an-plan-off" data-plan="Hors planning"></span><span>livré sans quantité prévue</span>
+                            </div>
+                            <div class="an-table-wrap">
+                                <table id="analysis-delivery-table" class="an-table an-matrix">
+                                    <thead id="analysis-delivery-head"></thead>
+                                    <tbody id="analysis-delivery-body"></tbody>
+                                </table>
+                            </div>
+                            <p class="an-note"><i class="ph ph-info" aria-hidden="true"></i>Vols drone et expéditions terrestres clôturés, datés du jour de clôture, et sorties d’avant Q.box web. Cliquez sur un district pour afficher ses CSB ; la couleur des cases suit la quantité livrée.</p>
+                        </section>
+                    </div>
+                </section>
+
                 <section id="view-transfers" class="tab-content hidden space-y-4">
                     <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-                        <div><h3 class="font-bold text-slate-900 text-sm">Transferts et expéditions terrestres</h3>
-                            <p class="text-xs text-slate-500 mt-1">Un transfert met immédiatement à jour les stocks des deux magasins. Une expédition externe sort du stock du magasin de stockage.</p></div>
+                        <div><h3 class="font-bold text-slate-900 text-sm">Transferts et sorties libres</h3>
+                            <p class="text-xs text-slate-500 mt-1">Un transfert met immédiatement à jour les stocks des deux magasins. Une <strong>sortie libre</strong> sort du stock du site vers un destinataire que vous saisissez, sans planning ni CSB, et produit un bon de sortie à imprimer.</p></div>
                         <p id="transfer-status" class="text-xs text-slate-600" role="status" aria-live="polite"></p>
                         <form id="transfer-form" class="space-y-3">
                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
                                 <label class="text-xs font-semibold">Destination
                                     <select id="transfer-destination" required class="block w-full mt-1 text-xs p-2 rounded-xl border border-slate-200 bg-white"></select></label>
-                                <label id="transfer-external-field" class="hidden text-xs font-semibold">Destinataire externe
-                                    <input id="transfer-external" maxlength="150" class="block w-full mt-1 text-xs p-2 rounded-xl border border-slate-200"></label>
-                                <label class="text-xs font-semibold">Transport
+                                <label id="transfer-external-field" class="hidden text-xs font-semibold">Destinataire
+                                    <input id="transfer-external" maxlength="150" placeholder="Nom de la personne ou de la structure" class="block w-full mt-1 text-xs p-2 rounded-xl border border-slate-200"></label>
+                                <label class="text-xs font-semibold"><span id="transfer-transport-label">Transport</span>
                                     <input id="transfer-transport" maxlength="150" required class="block w-full mt-1 text-xs p-2 rounded-xl border border-slate-200"></label>
+                                <label class="text-xs font-semibold lg:col-span-2">Observation <span class="font-normal text-slate-400">(facultatif)</span>
+                                    <textarea id="transfer-observation" maxlength="500" rows="2" placeholder="Motif de la sortie, précisions pour le bon…" class="block w-full mt-1 text-xs p-2 rounded-xl border border-slate-200"></textarea></label>
                             </div>
                             <div id="transfer-items" class="space-y-2"></div>
                             <div class="flex flex-wrap gap-2">
@@ -2067,7 +2170,7 @@
         <div class="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0 no-print">
             <div class="flex items-center space-x-2">
                 <i class="ph ph-printer text-amber-500 text-lg"></i>
-                <h3 class="font-bold text-slate-900 text-sm">Aperçu du Bon de Livraison (BL) - Format Officiel A4</h3>
+                <h3 id="print-preview-title" class="font-bold text-slate-900 text-sm">Aperçu du Bon de Livraison (BL) - Format Officiel A4</h3>
             </div>
             <div class="flex items-center space-x-2">
                 <button id="postgres-print-document" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl flex items-center transition-colors">
@@ -2107,7 +2210,7 @@
                         </div>
 
                         <div class="border border-slate-200 rounded-xl p-3 bg-slate-50 text-xs">
-                            <div class="font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1">Formation Sanitaire Destinataire</div>
+                            <div id="print-dest-title" class="font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1">Formation Sanitaire Destinataire</div>
                             <div id="print-dest" class="font-black text-slate-900 text-sm">CSB2 Tolongoina</div>
                             <div id="print-dest-area" class="text-slate-600"></div>
                             <div id="print-dest-region" class="text-slate-600">District Sanitaire : Manakara</div>
@@ -2144,12 +2247,12 @@
                 <!-- SIGNATURES EN PIED DE PAGE -->
                 <div class="delivery-signatures grid grid-cols-2 gap-8 pt-4 border-t-2 border-slate-300 text-xs">
                     <div>
-                        <div class="font-bold text-slate-800 mb-1">Pour l'Expéditeur (Drone Port) :</div>
-                        <div class="text-[11px] text-slate-500 mb-8">Visa de l'opérateur logistique / pilote</div>
+                        <div id="print-sign-from-title" class="font-bold text-slate-800 mb-1">Pour l'Expéditeur (Drone Port) :</div>
+                        <div id="print-sign-from-note" class="text-[11px] text-slate-500 mb-8">Visa de l'opérateur logistique / pilote</div>
                         <div class="border-b border-dashed border-slate-400 w-44"></div>
                     </div>
                     <div>
-                        <div class="font-bold text-slate-800 mb-1">Pour la Formation Sanitaire (CSB) :</div>
+                        <div id="print-sign-to-title" class="font-bold text-slate-800 mb-1">Pour la Formation Sanitaire (CSB) :</div>
                         <div class="text-[11px] text-slate-500 mb-8">Date, Nom, Visa et Cachet du responsable</div>
                         <div class="border-b border-dashed border-slate-400 w-44"></div>
                     </div>
@@ -2205,6 +2308,6 @@
     <script src="dashboard-notice.js?v=1bdc6e1598"></script>
     <script src="layout-nav.js?v=40b93e2a36"></script>
     <script src="motion.js?v=7bd162fd50"></script>
-    <script src="app-entry.js?v=0649942825"></script>
+    <script src="app-entry.js?v=6098e15f20"></script>
 </body>
 </html>

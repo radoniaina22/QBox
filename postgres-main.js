@@ -94,7 +94,7 @@
         if (remaining > 0) lockedForms.set(id, remaining);
         else lockedForms.delete(id);
     }
-    const nativeViewIds = ['stocks', 'salama', 'products', 'csb', 'ports', 'planning', 'archives', 'stock-analysis', 'drones', 'history', 'sorties', 'inventory', 'quarantine', 'stock-history', 'logistics-report', 'transfers', 'national', 'statistics', 'technical'];
+    const nativeViewIds = ['stocks', 'salama', 'products', 'csb', 'ports', 'planning', 'archives', 'stock-analysis', 'drones', 'history', 'sorties', 'inventory', 'quarantine', 'stock-history', 'logistics-report', 'transfers', 'national', 'statistics', 'technical', 'analysis'];
     const portSelect = $('drone-port-select');
     const login = $('main-login');
     const notice = $('postgres-dashboard-notice');
@@ -148,10 +148,11 @@
         'stock-history': { title: 'Historique global des stocks' },
         'logistics-report': { title: 'Rapport logistique' },
         'stock-analysis': { title: 'Analyse des stocks et de la CMM des CSB' },
-        transfers: { title: 'Transferts et expéditions terrestres' },
+        transfers: { title: 'Transferts et sorties libres' },
         national: { title: 'Vue nationale' },
         statistics: { title: 'Statistiques de livraison' },
-        technical: { title: 'Statistiques techniques des vols' }
+        technical: { title: 'Statistiques techniques des vols' },
+        analysis: { title: 'Analyse des intrants' }
     };
 
     function setText(id, value) { $(id).textContent = value; }
@@ -1106,10 +1107,14 @@
         } finally { if (sessionGeneration === requestGeneration) portSaving = false; }
     }
 
+    // Sortie libre (« Autre destinataire ») : destinataire saisi, sans planning ni CSB, transport facultatif ; bon de sortie imprimable.
     function transferDestinationChanged() {
         const external = $('transfer-destination').value === 'external';
         $('transfer-external-field').classList.toggle('hidden', !external);
         $('transfer-external').required = external;
+        $('transfer-transport').required = !external;
+        $('transfer-transport-label').textContent = external ? 'Transport (facultatif)' : 'Transport';
+        $('transfer-submit').textContent = external ? 'Enregistrer la sortie' : 'Enregistrer l’expédition';
     }
 
     function addTransferItem() {
@@ -1160,12 +1165,30 @@
         identity.append(reference, date);
         const direction = document.createElement('span');
         direction.className = `transfer-history-badge ${incoming ? 'transfer-history-badge-incoming' : 'transfer-history-badge-outgoing'}`;
-        direction.textContent = external ? 'Expédition externe' : incoming ? 'Transfert entrant' : 'Transfert sortant';
-        header.append(identity, direction);
+        direction.className = `transfer-history-badge ${external ? 'transfer-history-badge-exit' : incoming ? 'transfer-history-badge-incoming' : 'transfer-history-badge-outgoing'}`;
+        direction.textContent = external ? 'Sortie libre' : incoming ? 'Transfert entrant' : 'Transfert sortant';
+        const side = document.createElement('div');
+        side.className = 'transfer-history-side';
+        side.append(direction);
+        if (external && transfer.source_port === port) {
+            const print = document.createElement('button');
+            print.type = 'button';
+            print.className = 'transfer-history-print';
+            const icon = document.createElement('i');
+            icon.className = 'ph ph-printer';
+            icon.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span');
+            label.textContent = 'Bon de sortie';
+            print.append(icon, label);
+            print.title = `Imprimer le bon de sortie ${transfer.reference}`;
+            print.addEventListener('click', () => openDeliveryPrint('transfers', transfer.id));
+            side.append(print);
+        }
+        header.append(identity, side);
 
         const route = document.createElement('dl');
         route.className = 'transfer-history-route';
-        for (const [label, value] of [['Départ', transfer.source_name], ['Destination', transfer.destination_name], ['Transport', transfer.transport]]) {
+        for (const [label, value] of [['Départ', transfer.source_name], [external ? 'Destinataire' : 'Destination', transfer.destination_name], ['Transport', transfer.transport || 'Non précisé']]) {
             const field = document.createElement('div');
             const term = document.createElement('dt');
             const description = document.createElement('dd');
@@ -1204,7 +1227,18 @@
             empty.textContent = 'Aucun détail disponible.';
             items.append(empty);
         }
-        card.append(header, route, items);
+        card.append(header, route);
+        if (transfer.observation) {
+            const note = document.createElement('p');
+            note.className = 'transfer-history-observation';
+            const term = document.createElement('strong');
+            term.textContent = 'Observation : ';
+            const text = document.createElement('span');
+            text.textContent = transfer.observation;
+            note.append(term, text);
+            card.append(note);
+        }
+        card.append(items);
         return card;
     }
 
@@ -1232,7 +1266,7 @@
             const source = warehouseRows.find(site => site.id === port);
             for (const site of warehouseRows.filter(site => site.id !== port && site.site_type !== source?.site_type))
                 $('transfer-destination').add(new Option(`${site.name} · ${site.region}`, site.id));
-            if (isStorage()) $('transfer-destination').add(new Option('Destinataire externe', 'external'));
+            $('transfer-destination').add(new Option('Autre destinataire (sortie libre)', 'external'));
             transferDestinationChanged();
             const suggestionMessage = applyTransferSuggestion(port);
             if (!suggestionMessage) addTransferItem();
@@ -1263,6 +1297,7 @@
         const external = destination === 'external';
         const transport = $('transfer-transport').value.trim();
         const recipient = $('transfer-external').value.trim();
+        const observation = $('transfer-observation').value.trim();
         const items = [];
         for (const row of $('transfer-items').querySelectorAll('.transfer-item')) {
             const stockId = row.querySelector('[name=stock]').value;
@@ -1273,27 +1308,37 @@
             }
             items.push({stock_id:stockId, quantity});
         }
-        if (!destination || !transport || (external && !recipient) || !items.length) {
-            $('transfer-status').textContent = 'Renseignez la destination, le transport et au moins un lot.';
+        if (!destination || (!external && !transport) || (external && !recipient) || !items.length) {
+            $('transfer-status').textContent = external ? 'Renseignez le destinataire et au moins un lot.' : 'Renseignez la destination, le transport et au moins un lot.';
             return;
         }
-        if (!confirm('Confirmer cette expédition ? Les stocks seront modifiés immédiatement.')) return;
+        if (observation.length > 500) {
+            $('transfer-status').textContent = 'L’observation ne doit pas dépasser 500 caractères.';
+            return;
+        }
+        if (!confirm(external ? `Confirmer la sortie vers « ${recipient} » ? Les stocks seront modifiés immédiatement.`
+            : 'Confirmer cette expédition ? Les stocks seront modifiés immédiatement.')) return;
         const requestGeneration = sessionGeneration;
         transferRequestId = transferRequestId || crypto.randomUUID();
         transferSaving = true;
         portSelect.disabled = true;
         markFormLocked('transfer-form');
-        for (const control of $('transfer-form').querySelectorAll('input, select, button')) control.disabled = true;
+        for (const control of $('transfer-form').querySelectorAll('input, select, button, textarea')) control.disabled = true;
+        const transferId = transferRequestId;
         try {
             const ref = await api('/rest/v1/rpc/qbox_create_stock_transfer', {
                 request_id:transferRequestId, source_port:port, destination_port:external ? null : destination,
-                external_destination:external ? recipient : null, transport_name:transport, items
+                external_destination:external ? recipient : null, transport_name:transport || null, items,
+                observation:observation || null
             }, true);
             if (sessionGeneration !== requestGeneration) return;
             const refreshed = await refreshTransfers();
             if (sessionGeneration !== requestGeneration) return;
             if (refreshed) $('transfer-status').textContent = `Opération ${ref} enregistrée.`;
             else $('transfer-status').textContent = `Opération ${ref} enregistrée, mais ${$('transfer-status').textContent}`;
+            // Sortie libre : le bon de sortie s'ouvre aussitôt (aperçu A4, bouton Imprimer).
+            if (refreshed && external && await openDeliveryPrint('transfers', transferId))
+                $('transfer-status').textContent = `Sortie ${ref} enregistrée : le bon de sortie est prêt à imprimer.`;
         } catch (error) {
             if (sessionGeneration === requestGeneration) $('transfer-status').textContent = `${error.message} En cas d’interruption, actualisez la liste avant de recommencer.`;
         } finally {
@@ -1301,7 +1346,7 @@
                 unmarkFormLocked('transfer-form');
                 transferSaving = false;
                 portSelect.disabled = false;
-                for (const control of $('transfer-form').querySelectorAll('input, select, button')) control.disabled = false;
+                for (const control of $('transfer-form').querySelectorAll('input, select, button, textarea')) control.disabled = false;
             }
         }
     }
@@ -3339,7 +3384,18 @@
         }
     }
 
+    // Message d'état de l'écran qui ouvre l'aperçu (vols, expéditions ou transferts).
+    function deliveryPrintStatus(view) {
+        return $(view === 'transfers' ? 'transfer-status' : `postgres-${view}-status`);
+    }
+
     async function readDeliveryPrint(view, id, port) {
+        if (view === 'transfers') {
+            const transfers = await api('/rest/v1/rpc/qbox_list_stock_transfers', {selected_port:port}, true);
+            const exit = transfers.find(item => item.id === id && !item.destination_port && item.source_port === port);
+            if (!exit) throw new Error('Sortie introuvable pour ce site : actualisez la liste.');
+            return {exit};
+        }
         const flight = view !== 'sorties';
         const [deliveries, ports, stocks, plannings, csbs] = await Promise.all([
             api(`/rest/v1/rpc/qbox_list_${flight ? 'flights' : 'shipments'}`, {selected_port:port}, true),
@@ -3357,8 +3413,61 @@
             csb:csbs.find(item => item.id === delivery.csb_id), flight};
     }
 
+    // Textes du modèle A4 propres au BL (le bon de sortie les remplace, voir renderExitPrint).
+    function setDeliveryPrintLabels(exit) {
+        setText('print-preview-title', exit ? 'Aperçu du bon de sortie - Format A4' : 'Aperçu du Bon de Livraison (BL) - Format Officiel A4');
+        setText('print-dest-title', exit ? 'Destinataire' : 'Formation Sanitaire Destinataire');
+        setText('print-sign-from-title', exit ? 'Pour le site expéditeur :' : 'Pour l\'Expéditeur (Drone Port) :');
+        setText('print-sign-from-note', exit ? 'Nom et visa du responsable de la sortie' : 'Visa de l\'opérateur logistique / pilote');
+        setText('print-sign-to-title', exit ? 'Pour le destinataire :' : 'Pour la Formation Sanitaire (CSB) :');
+    }
+
+    // Bon de sortie d'une sortie libre (écran Transferts) : destinataire saisi, sans planning ni CSB, observation en pied.
+    function renderExitPrint(exit) {
+        setDeliveryPrintLabels(true);
+        setText('print-doc-title', 'BON DE SORTIE');
+        setText('print-bl-number', exit.reference);
+        setText('print-bl-date', `Sortie du ${localDateTime(exit.created_at)} (Madagascar)`);
+        setText('print-origin', exit.source_name);
+        setText('print-region', `Région : ${exit.source_region || 'Non renseignée'}`);
+        setText('print-operator', `Établi par : ${exit.created_by_name || 'Non renseigné'}`);
+        setText('print-planning-period', 'Sortie libre, hors planning');
+        setText('print-dest', exit.destination_name);
+        setText('print-dest-area', '');
+        setText('print-dest-region', '');
+        setText('print-transport-mode', `Acheminement : ${exit.transport || 'Non précisé'}`);
+        setText('print-th-col3', 'N° lot');
+        setText('print-th-col4', 'Quantité sortie');
+        setText('print-th-article', 'Articles');
+        $('print-th-expiry').hidden = false;
+        $('print-article-count').hidden = false;
+        const note = exit.observation || '';
+        $('print-footer-note').hidden = !note;
+        setText('print-footer-title', note ? 'Observation : ' : '');
+        setText('print-footer-desc', note);
+        const items = exit.items || [];
+        const articles = deliveryArticleRows(items.map(item => ({product_id:item.product_id, product_name:item.name,
+            stock_id:item.stock_id, lot:item.lot, quantity:item.quantity})), items.map(item => ({id:item.stock_id, expiry_date:item.expiry_date})));
+        setText('print-article-count', `Arrêté au nombre de ${number(articles.count)} article(s).`);
+        const body = $('print-items-body');
+        body.replaceChildren();
+        articles.rows.forEach((item, index) => {
+            const row = document.createElement('tr');
+            const unit = items[index]?.unit;
+            for (const value of [item.article, item.name, item.lot, item.expiry, `${number(item.quantity)}${unit ? ` ${unit}` : ''}`]) {
+                const cell = document.createElement('td');
+                cell.className = 'py-2.5 px-3 border-r border-slate-300 text-slate-900';
+                cell.textContent = value;
+                row.append(cell);
+            }
+            body.append(row);
+        });
+    }
+
     function renderDeliveryPrint(data) {
+        if (data.exit) { renderExitPrint(data.exit); return; }
         const {delivery, port, stocks, planning, csb, flight} = data;
+        setDeliveryPrintLabels(false);
         setText('print-doc-title', 'BON DE LIVRAISON');
         setText('print-bl-number', flight ? delivery.bl : delivery.reference);
         setText('print-bl-date', `Date d'impression : ${new Date().toLocaleDateString('fr-FR', { timeZone: 'Indian/Antananarivo' })}`);
@@ -3395,7 +3504,8 @@
     async function openDeliveryPrint(view, id) {
         if (deliveryPrintDraft || activeView !== view || !portSelect.value) return;
         const port = portSelect.value, sequence = ++deliveryPrintSequence, requestGeneration = sessionGeneration, request = requestSequence;
-        $(`postgres-${view}-status`).textContent = 'Chargement du bon de livraison…';
+        const docLabel = view === 'transfers' ? 'le bon de sortie' : 'le BL';
+        deliveryPrintStatus(view).textContent = view === 'transfers' ? 'Chargement du bon de sortie…' : 'Chargement du bon de livraison…';
         try {
             const data = await readDeliveryPrint(view, id, port);
             if (sequence !== deliveryPrintSequence || request !== requestSequence || activeView !== view || port !== portSelect.value || sessionGeneration !== requestGeneration) return;
@@ -3404,11 +3514,13 @@
             portSelect.disabled = true;
             $('modal-backdrop').classList.remove('hidden');
             $('print-preview-modal').classList.remove('hidden');
-            $(`postgres-${view}-status`).textContent = 'Aperçu chargé.';
+            deliveryPrintStatus(view).textContent = 'Aperçu chargé.';
+            return true;
         } catch (error) {
             if (sequence === deliveryPrintSequence && request === requestSequence && activeView === view && port === portSelect.value && sessionGeneration === requestGeneration)
-                $(`postgres-${view}-status`).textContent = `Impossible d’ouvrir le BL : ${error.message}`;
+                deliveryPrintStatus(view).textContent = `Impossible d’ouvrir ${docLabel} : ${error.message}`;
         }
+        return false;
     }
 
     function closeDeliveryPrint() {
@@ -3435,7 +3547,7 @@
         } catch (error) {
             if (sequence === deliveryPrintSequence && sessionGeneration === requestGeneration) {
                 closeDeliveryPrint();
-                $(`postgres-${draft.view}-status`).textContent = `Impossible d’imprimer le BL : ${error.message}`;
+                deliveryPrintStatus(draft.view).textContent = `Impossible d’imprimer ${draft.view === 'transfers' ? 'le bon de sortie' : 'le BL'} : ${error.message}`;
             }
         } finally { if (sessionGeneration === requestGeneration) $('postgres-print-document').disabled = false; }
     }
@@ -9179,6 +9291,584 @@
         QBoxScanner.open({ title: 'Scanner un lot inventorié', onResult: parsed => applyInventoryScan(parsed) });
     }
 
+    // ---------- Analyse des flux d'un site (écran Analyse, #view-analysis) — style : analysis.css (préfixe an-) ----------
+    // Données : qbox_flow_analysis (site sélectionné, période Du/Au en heure de Madagascar, bornes incluses).
+    //  1. Entrées et sorties de chaque intrant : stock au début, réceptions SALAMA, transferts entrants, autres
+    //     entrées, vols drone, expéditions terrestres, transferts sortants, autres sorties, stock à la fin.
+    //  2. Quantités livrées par district (dépliable par CSB) et par intrant ; origine : tout, Q.box, avant Q.box.
+    const ANALYSIS_PRESETS = ['month', 'last-month', 'year', 'all'];
+    const ANALYSIS_SOURCES = ['all', 'app', 'legacy'];
+    const ANALYSIS_IN = [
+        { key: 'receipt', label: 'Réceptions SALAMA' },
+        { key: 'transfer_in', label: 'Transferts entrants' },
+        { key: 'other_in', label: 'Autres entrées' }
+    ];
+    const ANALYSIS_OUT = [
+        { key: 'flight', label: 'Vols drone' },
+        { key: 'road', label: 'Expéditions' },
+        { key: 'transfer_out', label: 'Transferts sortants' },
+        { key: 'other_out', label: 'Autres sorties' }
+    ];
+    let analysisSequence = 0;
+    let analysisPreset = 'year';
+    let analysisSource = 'all';
+    let analysisData = null;
+    let analysisPeriodState = null;
+    let analysisDistrictRows = [];
+    // Plannings du site (sélecteur « Planning » : la période devient celle du planning choisi).
+    let analysisPlannings = { port: null, rows: [] };
+    let analysisPlanning = null;
+    // Lignes du planning choisi (prévu par CSB et intrant), comparées au livré du tableau 2.
+    let analysisPlanTargets = null;
+
+    function anElement(tag, className = '', text = '') {
+        const element = document.createElement(tag);
+        if (className) element.className = className;
+        if (text !== '' && text !== null && text !== undefined) element.textContent = String(text);
+        return element;
+    }
+
+    function anIcon(name) {
+        const icon = anElement('i', `ph ${name}`);
+        icon.setAttribute('aria-hidden', 'true');
+        return icon;
+    }
+
+    function anQuantity(value) {
+        return Number(value || 0);
+    }
+
+    function analysisPresetRange(preset) {
+        const today = dsToday();
+        const [year, month] = today.split('-').map(Number);
+        if (preset === 'month') return { from: `${today.slice(0, 8)}01`, to: today };
+        if (preset === 'last-month') {
+            const start = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
+            const end = new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10);
+            return { from: start, to: end };
+        }
+        if (preset === 'year') return { from: `${year}-01-01`, to: today };
+        return { from: '', to: '' };
+    }
+
+    function analysisPeriod() {
+        const from = $('analysis-from').value || null, to = $('analysis-to').value || null;
+        if (from && to && from > to) return { from, to, error: 'La date de début doit précéder la date de fin.' };
+        const labels = { month: 'Mois en cours', 'last-month': 'Mois précédent', year: 'Année en cours', all: 'Depuis le début' };
+        const range = from && to ? `du ${dsDate(from)} au ${dsDate(to)}` : from ? `depuis le ${dsDate(from)}` : to ? `jusqu’au ${dsDate(to)}` : 'tout l’historique';
+        const name = analysisPreset === 'planning' && analysisPlanning ? `Planning ${analysisPlanning.code}`
+            : analysisPreset === 'custom' ? 'Période personnalisée' : labels[analysisPreset];
+        return { from, to, name, range, label: `${name} · ${range}` };
+    }
+
+    function markAnalysisPreset(preset) {
+        analysisPreset = preset;
+        for (const key of ANALYSIS_PRESETS) $(`analysis-preset-${key}`).setAttribute('aria-pressed', String(key === preset));
+        if (preset !== 'planning') {
+            analysisPlanning = null;
+            $('analysis-planning').value = '';
+        }
+        $('analysis-planning-box').classList.toggle('an-active', preset === 'planning');
+    }
+
+    // Liste des plannings du site, chargée une fois par site (en cours d'abord, puis du plus récent au plus ancien).
+    async function loadAnalysisPlannings(port, storage) {
+        const box = $('analysis-planning-box'), select = $('analysis-planning');
+        box.hidden = storage;
+        if (storage || analysisPlannings.port === port) return;
+        analysisPlannings = { port, rows: [] };
+        const requestGeneration = sessionGeneration;
+        let rows = [];
+        try {
+            rows = await api('/rest/v1/rpc/qbox_list_plannings', { selected_port: port }, true) || [];
+        } catch (error) {
+            rows = [];
+        }
+        if (analysisPlannings.port !== port || sessionGeneration !== requestGeneration) return;
+        rows = rows.filter(plan => plan.start_date && plan.end_date).sort((a, b) =>
+            (a.status === 'En cours' ? 0 : 1) - (b.status === 'En cours' ? 0 : 1) || String(b.start_date).localeCompare(String(a.start_date)));
+        analysisPlannings = { port, rows };
+        const placeholder = anElement('option', '', rows.length ? 'Choisir un planning…' : 'Aucun planning');
+        placeholder.value = '';
+        select.replaceChildren(placeholder);
+        for (const plan of rows) {
+            const option = anElement('option', '', `${plan.code} · ${dsDate(plan.start_date)} → ${dsDate(plan.end_date)}${plan.status === 'En cours' ? ' · en cours' : plan.status === 'Archivé' ? ' · archivé' : ''}`);
+            option.value = plan.code;
+            select.append(option);
+        }
+        select.disabled = !rows.length;
+        select.value = analysisPreset === 'planning' && analysisPlanning ? analysisPlanning.code : '';
+    }
+
+    function selectAnalysisPlanning() {
+        const plan = analysisPlannings.rows.find(row => row.code === $('analysis-planning').value);
+        if (!plan) { selectAnalysisPreset('year'); return; }
+        analysisPlanning = { code: plan.code, port: analysisPlannings.port };
+        markAnalysisPreset('planning');
+        applyAnalysisRange({ from: plan.start_date, to: plan.end_date });
+        refreshAnalysis();
+    }
+
+    function applyAnalysisRange(range) {
+        $('analysis-from').value = range.from;
+        $('analysis-to').value = range.to;
+        $('analysis-to').min = range.from;
+        $('analysis-from').max = range.to;
+    }
+
+    function selectAnalysisPreset(preset) {
+        markAnalysisPreset(preset);
+        applyAnalysisRange(analysisPresetRange(preset));
+        refreshAnalysis();
+    }
+
+    function changeAnalysisDates() {
+        const empty = !$('analysis-from').value && !$('analysis-to').value;
+        markAnalysisPreset(empty ? 'all' : 'custom');
+        $('analysis-to').min = $('analysis-from').value || '';
+        $('analysis-from').max = $('analysis-to').value || '';
+        refreshAnalysis();
+    }
+
+    function selectAnalysisSource(source) {
+        if (!ANALYSIS_SOURCES.includes(source) || source === analysisSource) return;
+        analysisSource = source;
+        for (const key of ANALYSIS_SOURCES) $(`analysis-source-${key}`).setAttribute('aria-pressed', String(key === source));
+        refreshAnalysis();
+    }
+
+    function clearAnalysis() {
+        analysisSequence++;
+        analysisData = null;
+        analysisDistrictRows = [];
+        analysisPlanTargets = null;
+        $('analysis-plan-legend').hidden = true;
+        for (const id of ['analysis-kpis', 'analysis-flow-head', 'analysis-flow-body', 'analysis-delivery-head', 'analysis-delivery-body'])
+            $(id).replaceChildren();
+        $('analysis-delivery-summary').textContent = '';
+        $('analysis-flow-summary').textContent = '';
+    }
+
+    async function refreshAnalysis() {
+        // Première ouverture : période par défaut = année en cours.
+        if (!analysisPeriodState) {
+            analysisPeriodState = true;
+            markAnalysisPreset('year');
+            applyAnalysisRange(analysisPresetRange('year'));
+        }
+        const port = portSelect.value;
+        // Planning d'un autre site (le site a changé) : retour à l'année en cours.
+        if (analysisPreset === 'planning' && analysisPlanning?.port !== port) {
+            markAnalysisPreset('year');
+            applyAnalysisRange(analysisPresetRange('year'));
+        }
+        clearAnalysis();
+        const status = $('analysis-status');
+        const siteName = portSelect.selectedOptions?.[0]?.textContent || 'Aucun site';
+        $('analysis-site').textContent = siteName;
+        const storage = isStorage();
+        if (port) loadAnalysisPlannings(port, storage);
+        $('analysis-delivery-card').hidden = storage;
+        $('analysis-site-type').textContent = storage ? 'Magasin de stockage' : 'Drone port';
+        const period = analysisPeriod();
+        $('analysis-period-label').textContent = period.error ? '' : period.label;
+        if (!port) { status.textContent = 'Aucun site disponible.'; return; }
+        if (period.error) { status.textContent = period.error; return; }
+        const sequence = analysisSequence, requestGeneration = sessionGeneration;
+        status.textContent = 'Chargement de l’analyse…';
+        const planCode = analysisPreset === 'planning' && !storage ? analysisPlanning?.code : null;
+        try {
+            // Planning choisi : lignes relues à chaque actualisation (le livré du planning évolue), districts des CSB.
+            const [data, plans, csbs] = await Promise.all([
+                api('/rest/v1/rpc/qbox_flow_analysis',
+                    { selected_port: port, from_date: period.from, to_date: period.to, source_filter: analysisSource }, true),
+                planCode ? api('/rest/v1/rpc/qbox_list_plannings', { selected_port: port }, true).catch(() => null) : null,
+                planCode ? api('/rest/v1/rpc/qbox_list_csbs', { selected_port: port }, true).catch(() => null) : null
+            ]);
+            if (sequence !== analysisSequence || activeView !== 'analysis' || port !== portSelect.value || sessionGeneration !== requestGeneration) return;
+            analysisData = data || {};
+            const plan = planCode ? (plans || []).find(row => row.code === planCode) : null;
+            analysisPlanTargets = plan ? buildAnalysisPlanTargets(plan, csbs) : null;
+            renderAnalysis(analysisData, storage);
+            status.textContent = `Actualisé le ${localDateTime(analysisData.generated_at || new Date())} (heure de Madagascar).`;
+        } catch (error) {
+            if (sequence === analysisSequence && activeView === 'analysis' && sessionGeneration === requestGeneration)
+                status.textContent = `Analyse indisponible : ${error.message}`;
+        }
+    }
+
+    function renderAnalysis(data, storage) {
+        const flows = data.flows || [];
+        const sum = (rows, keys) => rows.reduce((total, row) => total + keys.reduce((acc, key) => acc + anQuantity(row[key]), 0), 0);
+        const inKeys = ANALYSIS_IN.map(column => column.key), outKeys = ANALYSIS_OUT.map(column => column.key);
+        const totals = data.delivery_totals || {};
+        const kpis = [
+            { tone: 'in', icon: 'ph-tray-arrow-down', label: 'Entrées', value: tsInt(sum(flows, inKeys)), note: 'unités reçues sur le site' },
+            { tone: 'out', icon: 'ph-tray-arrow-up', label: 'Sorties', value: tsInt(sum(flows, outKeys)), note: 'unités sorties du site' }
+        ];
+        if (storage) {
+            kpis.push({ tone: 'neutral', icon: 'ph-package', label: 'Intrants mouvementés',
+                value: tsInt(flows.filter(row => Number(row.operations) > 0).length), note: `sur ${tsInt(flows.length)} intrant(s) suivi(s)` });
+        } else {
+            kpis.push({ tone: 'delivered', icon: 'ph-hospital', label: 'Livré', value: tsInt(totals.quantity),
+                note: `${tsInt(totals.deliveries)} livraison(s) · ${tsInt(totals.products)} intrant(s)` });
+            kpis.push({ tone: 'neutral', icon: 'ph-map-trifold', label: 'Destinataires', value: tsInt(totals.destinations),
+                note: `dans ${tsInt(totals.districts)} district(s)` });
+            const progress = analysisPlanTargets ? analysisPlanProgress(data, analysisPlanTargets) : null;
+            if (progress) kpis.push({ tone: 'plan', icon: 'ph-target', label: 'Réalisation du planning',
+                value: `${progress.rate} %`, note: `${analysisPlanTargets.code} · ${progress.note}` });
+        }
+        const kpiBox = $('analysis-kpis');
+        for (const kpi of kpis) {
+            const card = anElement('article', `an-kpi an-kpi-${kpi.tone}`);
+            const head = anElement('span', 'an-kpi-label');
+            head.append(anIcon(kpi.icon), anElement('span', '', kpi.label));
+            card.append(head, anElement('strong', 'an-kpi-value', kpi.value), anElement('span', 'an-kpi-note', kpi.note));
+            kpiBox.append(card);
+        }
+        renderAnalysisFlows();
+        if (!storage) renderAnalysisDeliveries(data);
+    }
+
+    // Tableau 1 : entrées et sorties par intrant (filtre de recherche appliqué à l'affichage et à l'export CSV).
+    function renderAnalysisFlows() {
+        const head = $('analysis-flow-head'), body = $('analysis-flow-body');
+        head.replaceChildren();
+        body.replaceChildren();
+        if (!analysisData) return;
+        // Ligne de groupes en <td> : l'export CSV ne lit que les <th> (une seule ligne d'en-têtes).
+        const groups = anElement('tr', 'an-groups');
+        const blank = anElement('td', 'an-sticky');
+        blank.colSpan = 2;
+        const entries = anElement('td', 'an-group an-group-in');
+        entries.colSpan = ANALYSIS_IN.length + 1;
+        entries.append(anIcon('ph-tray-arrow-down'), anElement('span', '', 'Entrées'));
+        const exits = anElement('td', 'an-group an-group-out');
+        exits.colSpan = ANALYSIS_OUT.length + 1;
+        exits.append(anIcon('ph-tray-arrow-up'), anElement('span', '', 'Sorties'));
+        groups.append(blank, entries, exits, anElement('td'));
+        const columns = anElement('tr');
+        const th = (text, className = '') => { const cell = anElement('th', className, text); cell.scope = 'col'; return cell; };
+        columns.append(th('Intrant', 'an-sticky an-col-name'), th('Stock au début', 'an-num an-col-stock'));
+        for (const column of ANALYSIS_IN) columns.append(th(column.label, 'an-num an-in'));
+        columns.append(th('Total entrées', 'an-num an-in an-col-total'));
+        for (const column of ANALYSIS_OUT) columns.append(th(column.label, 'an-num an-out'));
+        columns.append(th('Total sorties', 'an-num an-out an-col-total'), th('Stock à la fin', 'an-num an-col-stock'));
+        head.append(groups, columns);
+
+        const query = String($('analysis-flow-search').value || '').trim().toLocaleLowerCase('fr');
+        const flows = (analysisData.flows || []).filter(row => !query
+            || `${row.name} ${row.code} ${row.category}`.toLocaleLowerCase('fr').includes(query));
+        const columnCount = ANALYSIS_IN.length + ANALYSIS_OUT.length + 5;
+        if (!flows.length) {
+            const row = anElement('tr');
+            const cell = anElement('td', 'an-empty', query ? 'Aucun intrant ne correspond à la recherche.' : 'Aucun intrant suivi sur ce site.');
+            cell.colSpan = columnCount;
+            row.append(cell);
+            body.append(row);
+            $('analysis-flow-summary').textContent = '';
+            return;
+        }
+        const total = Object.fromEntries([...ANALYSIS_IN, ...ANALYSIS_OUT].map(column => [column.key, 0]));
+        let totalStart = 0, totalEnd = 0, startUnknown = false;
+        const numberCell = (value, className) => {
+            const cell = anElement('td', `an-num ${className}${value === 0 ? ' an-zero' : ''}`, tsInt(value));
+            return cell;
+        };
+        for (const item of flows) {
+            const row = anElement('tr');
+            const name = anElement('th', 'an-sticky an-col-name');
+            name.scope = 'row';
+            // Code et unité affichés par le style (data-meta) : hors du texte exporté en CSV.
+            const product = anElement('span', 'an-product', item.name);
+            product.dataset.meta = [item.code, item.unit].filter(Boolean).join(' · ');
+            name.append(product);
+            row.append(name);
+            if (item.start_stock === null || item.start_stock === undefined) {
+                startUnknown = true;
+                const cell = anElement('td', 'an-num an-col-stock an-unknown', 'Non suivi');
+                cell.title = 'L’intrant n’était pas encore suivi dans Q.box au début de la période.';
+                row.append(cell);
+            } else {
+                totalStart += anQuantity(item.start_stock);
+                row.append(numberCell(anQuantity(item.start_stock), 'an-col-stock'));
+            }
+            let entries = 0, exits = 0;
+            for (const column of ANALYSIS_IN) {
+                const value = anQuantity(item[column.key]);
+                entries += value; total[column.key] += value;
+                row.append(numberCell(value, 'an-in'));
+            }
+            row.append(numberCell(entries, 'an-in an-col-total'));
+            for (const column of ANALYSIS_OUT) {
+                const value = anQuantity(item[column.key]);
+                exits += value; total[column.key] += value;
+                row.append(numberCell(value, 'an-out'));
+            }
+            row.append(numberCell(exits, 'an-out an-col-total'));
+            totalEnd += anQuantity(item.end_stock);
+            const end = numberCell(anQuantity(item.end_stock), 'an-col-stock an-col-end');
+            const trend = anQuantity(item.end_stock) - anQuantity(item.start_stock);
+            if (item.start_stock !== null && item.start_stock !== undefined && trend !== 0)
+                end.append(anElement('span', `an-trend ${trend > 0 ? 'an-trend-up' : 'an-trend-down'}`, `${trend > 0 ? '+' : '−'}${tsInt(Math.abs(trend))}`));
+            row.append(end);
+            body.append(row);
+        }
+        if (flows.length > 1) {
+            const row = anElement('tr', 'an-total-row');
+            const name = anElement('th', 'an-sticky an-col-name', 'Total');
+            name.scope = 'row';
+            row.append(name, startUnknown ? anElement('td', 'an-num an-col-stock an-unknown', 'Incomplet') : numberCell(totalStart, 'an-col-stock'));
+            for (const column of ANALYSIS_IN) row.append(numberCell(total[column.key], 'an-in'));
+            row.append(numberCell(ANALYSIS_IN.reduce((acc, column) => acc + total[column.key], 0), 'an-in an-col-total'));
+            for (const column of ANALYSIS_OUT) row.append(numberCell(total[column.key], 'an-out'));
+            row.append(numberCell(ANALYSIS_OUT.reduce((acc, column) => acc + total[column.key], 0), 'an-out an-col-total'),
+                numberCell(totalEnd, 'an-col-stock'));
+            body.append(row);
+        }
+        $('analysis-flow-summary').textContent = `${tsInt(flows.length)} intrant(s) · unités de chaque intrant (sans conversion entre unités)`;
+    }
+
+    // Tableau 2 : livré par district (lignes dépliables par CSB) × intrant, intensité de couleur selon la quantité.
+    function renderAnalysisDeliveries(data) {
+        const head = $('analysis-delivery-head'), body = $('analysis-delivery-body');
+        const { products, districts } = analysisDeliveryModel(data, analysisPlanTargets);
+        const planning = Boolean(analysisPlanTargets);
+        $('analysis-plan-legend').hidden = !planning;
+        analysisDistrictRows = [];
+        $('analysis-expand').disabled = !districts.length;
+        setAnalysisExpandLabel(false);
+        const columns = anElement('tr');
+        const th = (text, className = '', title = '') => {
+            const cell = anElement('th', className, text);
+            cell.scope = 'col';
+            if (title) cell.title = title;
+            return cell;
+        };
+        columns.append(th('District / CSB', 'an-sticky an-col-name'));
+        for (const product of products) columns.append(th(product.name, 'an-num an-col-product', product.unit ? `Unité : ${product.unit}` : ''));
+        columns.append(th('Total', 'an-num an-col-total'), th('Livraisons', 'an-num'));
+        head.append(columns);
+        if (!districts.length) {
+            const row = anElement('tr');
+            const cell = anElement('td', 'an-empty', planning ? 'Aucune ligne au planning et aucune livraison clôturée sur la période.' : 'Aucune livraison clôturée sur la période pour cette origine.');
+            cell.colSpan = products.length + 3;
+            row.append(cell);
+            body.append(row);
+            return;
+        }
+        // Intensité relative : chaque niveau (district, CSB) a son propre maximum.
+        const max = (rows) => Math.max(1, ...rows.flatMap(row => products.map(product => anQuantity(row.products?.[product.product_id]))));
+        const districtMax = max(districts);
+        const csbMax = max(districts.flatMap(district => district.csbs || []));
+        // planned : null hors planning ou destinataire qui n'est pas un CSB du site (« Autres sites ») → pas de badge.
+        const cells = (row, entry, peak, planned) => {
+            for (const product of products) {
+                const value = anQuantity(entry.products?.[product.product_id]);
+                const cell = anElement('td', `an-num an-heat${value === 0 ? ' an-zero' : ''}`, value ? tsInt(value) : '0');
+                if (value) cell.style.setProperty?.('--an-heat', (0.08 + 0.5 * value / peak).toFixed(3));
+                if (planned) analysisPlanBadge(cell, value, planned[product.product_id]);
+                row.append(cell);
+            }
+            row.append(anElement('td', 'an-num an-col-total', tsInt(entry.quantity)), anElement('td', 'an-num an-muted', tsInt(entry.deliveries)));
+        };
+        for (const district of districts) {
+            const row = anElement('tr', 'an-district');
+            const name = anElement('th', 'an-sticky an-col-name');
+            name.scope = 'row';
+            const toggle = anElement('button', 'an-toggle');
+            toggle.type = 'button';
+            toggle.setAttribute('aria-expanded', 'false');
+            // Nombre de destinataires affiché par le style (data-count) : hors du texte exporté en CSV.
+            toggle.dataset.count = `${tsInt((district.csbs || []).length)} ${district.district === 'Autres sites' ? 'site(s)' : 'CSB'}`;
+            toggle.append(anIcon('ph-caret-right'), anElement('span', 'an-district-name', district.district));
+            name.append(toggle);
+            row.append(name);
+            cells(row, district, districtMax, district.plan);
+            body.append(row);
+            const children = [];
+            for (const csb of district.csbs || []) {
+                const child = anElement('tr', 'an-csb');
+                child.hidden = true;
+                const label = anElement('th', 'an-sticky an-col-name an-csb-name', csb.name);
+                label.scope = 'row';
+                child.append(label);
+                cells(child, csb, csbMax, csb.plan);
+                body.append(child);
+                children.push(child);
+            }
+            const entry = { toggle, row, children, open: false };
+            toggle.addEventListener('click', () => setAnalysisDistrictOpen(entry, !entry.open));
+            analysisDistrictRows.push(entry);
+        }
+        const total = anElement('tr', 'an-total-row');
+        const label = anElement('th', 'an-sticky an-col-name', 'Total');
+        label.scope = 'row';
+        total.append(label);
+        for (const product of products) {
+            const cell = anElement('td', 'an-num', tsInt(product.quantity));
+            if (planning) analysisPlanBadge(cell, anQuantity(product.quantity), analysisPlanTargets.totals[product.product_id]);
+            total.append(cell);
+        }
+        total.append(anElement('td', 'an-num an-col-total', tsInt(data.delivery_totals?.quantity)),
+            anElement('td', 'an-num', tsInt(data.delivery_totals?.deliveries)));
+        body.append(total);
+        const sourceLabel = { all: 'toutes origines', app: 'Q.box web seulement', legacy: 'avant Q.box web seulement' }[analysisSource];
+        $('analysis-delivery-summary').textContent = `${tsInt(districts.length)} district(s) · ${tsInt(data.delivery_totals?.destinations)} destinataire(s) · ${sourceLabel}`
+            + (planning ? ` · comparé au planning ${analysisPlanTargets.code}` : '');
+    }
+
+    // ---------- Comparaison au planning choisi ----------
+    // Prévu par CSB et intrant (planned_quantity), rattaché au district du CSB comme dans qbox.delivery_lines
+    // (même nom, même district), pour retrouver la ligne du tableau. « en vol » = vols et expéditions pas encore clôturés.
+    function buildAnalysisPlanTargets(plan, csbs) {
+        const districtOf = new Map((csbs || []).map(csb => [csb.id, csb.district ?? null]));
+        const destinations = new Map(), products = new Map(), totals = {};
+        for (const item of plan.items || []) {
+            const planned = anQuantity(item.planned);
+            if (planned <= 0) continue;
+            const district = districtOf.has(item.csb_id) ? districtOf.get(item.csb_id) : null;
+            const key = `${district ?? ''}|${item.csb_name}`;
+            if (!destinations.has(key)) destinations.set(key, { district, name: item.csb_name, products: {} });
+            const pending = anQuantity(item.in_flight) + anQuantity(item.in_transit);
+            const target = destinations.get(key).products[item.product_id] ||= { planned: 0, pending: 0 };
+            target.planned += planned;
+            target.pending += pending;
+            const total = totals[item.product_id] ||= { planned: 0, pending: 0 };
+            total.planned += planned;
+            total.pending += pending;
+            if (!products.has(item.product_id)) products.set(item.product_id, item.product_name);
+        }
+        return { code: plan.code, destinations, products, totals };
+    }
+
+    // Tableau 2 complété par le planning : intrants, districts et CSB prévus mais pas (encore) livrés.
+    function analysisDeliveryModel(data, targets) {
+        const products = [...(data.products || [])];
+        const districts = (data.districts || []).map(district => ({ ...district, csbs: [...(district.csbs || [])].map(csb => ({ ...csb })) }));
+        if (!targets) return { products, districts };
+        for (const [productId, name] of targets.products)
+            if (!products.some(product => product.product_id === productId)) products.push({ product_id: productId, name, unit: '', quantity: '0' });
+        const added = [];
+        for (const target of targets.destinations.values()) {
+            let district = districts.find(row => (row.district ?? null) === target.district);
+            if (!district) {
+                district = { district: target.district ?? 'Sans district', quantity: '0', deliveries: 0, products: {}, csbs: [] };
+                districts.push(district);
+                added.push(district);
+            }
+            let csb = district.csbs.find(row => row.name === target.name);
+            if (!csb) {
+                csb = { name: target.name, quantity: '0', deliveries: 0, products: {} };
+                district.csbs.push(csb);
+            }
+            csb.plan = target.products;
+        }
+        // Prévu du district = somme de ses CSB ; un CSB du site sans ligne au planning reçoit un prévu vide (« Hors planning »).
+        for (const district of districts) {
+            if (district.district === 'Autres sites') continue;
+            district.plan = {};
+            for (const csb of district.csbs) {
+                csb.plan ||= {};
+                for (const [productId, target] of Object.entries(csb.plan)) {
+                    const sum = district.plan[productId] ||= { planned: 0, pending: 0 };
+                    sum.planned += target.planned;
+                    sum.pending += target.pending;
+                }
+            }
+        }
+        // Districts seulement prévus : avant « Autres sites », qui reste en dernier.
+        if (added.length) {
+            const others = districts.filter(row => row.district === 'Autres sites');
+            const rest = districts.filter(row => row.district !== 'Autres sites');
+            districts.splice(0, districts.length, ...rest, ...others);
+        }
+        return { products, districts };
+    }
+
+    // Badge d'une case : Livré (= prévu), Reste N (moins que prévu), +N au-delà (plus que prévu), Hors planning (rien de prévu).
+    // Texte du badge porté par data-plan (affiché par le style) : l'export CSV garde la seule quantité.
+    function analysisPlanBadge(cell, delivered, target) {
+        const planned = anQuantity(target?.planned), pending = anQuantity(target?.pending);
+        let tone, text, title;
+        if (!planned) {
+            if (!delivered) return;
+            tone = 'off'; text = 'Hors planning'; title = `${tsInt(delivered)} livré(s) sans quantité prévue au planning`;
+        } else if (delivered === planned) {
+            tone = 'done'; text = 'Livré'; title = `Prévu ${tsInt(planned)} · livré en totalité`;
+        } else if (delivered > planned) {
+            tone = 'over'; text = `+${tsInt(delivered - planned)} au-delà`; title = `Prévu ${tsInt(planned)} · livré ${tsInt(delivered)} : ${tsInt(delivered - planned)} de plus que prévu`;
+        } else {
+            tone = 'left'; text = `Reste ${tsInt(planned - delivered)}`;
+            title = `Prévu ${tsInt(planned)} · livré ${tsInt(delivered)} · non livré ${tsInt(planned - delivered)}`
+                + (pending ? ` (dont ${tsInt(pending)} en vol ou en route)` : '');
+        }
+        cell.classList.add('an-planned', `an-planned-${tone}`);
+        cell.title = title;
+        const badge = anElement('span', `an-plan an-plan-${tone}`);
+        badge.dataset.plan = text;
+        cell.append(badge);
+    }
+
+    // Réalisation du planning : livré dans la limite du prévu / prévu, sur les lignes CSB × intrant.
+    function analysisPlanProgress(data, targets) {
+        const { districts } = analysisDeliveryModel(data, targets);
+        let planned = 0, covered = 0, done = 0, left = 0, over = 0, off = 0;
+        for (const district of districts) {
+            if (district.district === 'Autres sites') continue;
+            for (const csb of district.csbs) {
+                const ids = new Set([...Object.keys(csb.plan || {}), ...Object.keys(csb.products || {})]);
+                for (const id of ids) {
+                    const target = anQuantity(csb.plan?.[id]?.planned), value = anQuantity(csb.products?.[id]);
+                    if (!target) { if (value) off++; continue; }
+                    planned += target;
+                    covered += Math.min(value, target);
+                    if (value === target) done++; else if (value > target) over++; else left++;
+                }
+            }
+        }
+        if (!planned) return null;
+        const parts = [`${tsInt(done + over)} ligne(s) livrée(s)`, `${tsInt(left)} avec un reste`];
+        if (over) parts.push(`${tsInt(over)} au-delà du prévu`);
+        if (off) parts.push(`${tsInt(off)} hors planning`);
+        return { rate: Math.floor(covered * 100 / planned), note: parts.join(' · ') };
+    }
+
+    function setAnalysisDistrictOpen(entry, open) {
+        entry.open = open;
+        entry.toggle.setAttribute('aria-expanded', String(open));
+        entry.row.classList.toggle('an-open', open);
+        for (const child of entry.children) child.hidden = !open;
+        setAnalysisExpandLabel(analysisDistrictRows.length > 0 && analysisDistrictRows.every(item => item.open));
+    }
+
+    function setAnalysisExpandLabel(allOpen) {
+        const button = $('analysis-expand');
+        button.dataset.open = String(allOpen);
+        button.replaceChildren(anIcon(allOpen ? 'ph-arrows-in-simple' : 'ph-arrows-out-simple'),
+            anElement('span', '', allOpen ? 'Tout replier' : 'Tout déplier'));
+    }
+
+    function toggleAnalysisDistricts() {
+        const open = !analysisDistrictRows.every(item => item.open);
+        for (const entry of analysisDistrictRows) setAnalysisDistrictOpen(entry, open);
+        setAnalysisExpandLabel(open && analysisDistrictRows.length > 0);
+    }
+
+    function analysisCsvLabel() {
+        const period = analysisPeriod();
+        return [portSelect.selectedOptions?.[0]?.textContent || '', period.from || 'debut', period.to || dsToday()].join('-');
+    }
+
+    function exportAnalysisFlows() {
+        if (!analysisData) return;
+        downloadTableCsv($('analysis-flow-table'), tableCsvFileName('analyse-entrees-sorties', analysisCsvLabel()));
+    }
+
+    function exportAnalysisDeliveries() {
+        if (!analysisData) return;
+        downloadTableCsv($('analysis-delivery-table'), tableCsvFileName('analyse-livraisons-districts', analysisCsvLabel()));
+    }
     // ---------- Statistiques techniques des vols drone — style : technical-stats.css (préfixe ts-) ----------
     // Données : qbox_technical_statistics (copie nocturne, en lecture seule, de la base de l'application de
     // maintenance des pilotes). Tous les drone ports à la fois, comme la vue nationale ; grand total du projet
@@ -10838,7 +11528,7 @@
                 if (group) group.open = true;
             }
         }
-        if (dashboard) refreshDashboard(); else if (view === 'transfers') refreshTransfers(); else if (view === 'products') refreshCatalog(); else if (view === 'csb') refreshCsbs(); else if (view === 'ports') refreshPorts(); else if (['planning', 'archives'].includes(view)) refreshPlanCards(view); else if (view === 'stock-analysis') refreshStockAnalysis(); else if (['drones', 'history', 'sorties'].includes(view)) refreshDeliveries(view); else if (view === 'inventory') refreshInventories(); else if (view === 'quarantine') refreshQuarantines(); else if (view === 'stock-history') refreshStockHistory(); else if (view === 'logistics-report') refreshLogisticsReport(); else if (view === 'national') refreshNationalView(); else if (view === 'statistics') refreshDeliveryStats(); else if (view === 'technical') refreshTechnicalStats(); else if (native) refreshNativeView(view); else refreshReadView();
+        if (dashboard) refreshDashboard(); else if (view === 'transfers') refreshTransfers(); else if (view === 'products') refreshCatalog(); else if (view === 'csb') refreshCsbs(); else if (view === 'ports') refreshPorts(); else if (['planning', 'archives'].includes(view)) refreshPlanCards(view); else if (view === 'stock-analysis') refreshStockAnalysis(); else if (['drones', 'history', 'sorties'].includes(view)) refreshDeliveries(view); else if (view === 'inventory') refreshInventories(); else if (view === 'quarantine') refreshQuarantines(); else if (view === 'stock-history') refreshStockHistory(); else if (view === 'logistics-report') refreshLogisticsReport(); else if (view === 'national') refreshNationalView(); else if (view === 'statistics') refreshDeliveryStats(); else if (view === 'technical') refreshTechnicalStats(); else if (view === 'analysis') refreshAnalysis(); else if (native) refreshNativeView(view); else refreshReadView();
     }
 
     const operationSections = {
@@ -11070,6 +11760,18 @@
         $('technical-to').addEventListener('change', changeTechnicalDates);
         $('technical-csbs-more').addEventListener('click', toggleTechnicalCsbs);
         $('technical-refresh').addEventListener('click', refreshTechnicalCopy);
+        // Analyse des flux : période (raccourcis ou Du/Au), recherche, origine des livraisons, districts dépliables, CSV.
+        for (const preset of ANALYSIS_PRESETS)
+            $(`analysis-preset-${preset}`).addEventListener('click', () => selectAnalysisPreset(preset));
+        $('analysis-from').addEventListener('change', changeAnalysisDates);
+        $('analysis-to').addEventListener('change', changeAnalysisDates);
+        $('analysis-planning').addEventListener('change', selectAnalysisPlanning);
+        $('analysis-flow-search').addEventListener('input', renderAnalysisFlows);
+        for (const source of ANALYSIS_SOURCES)
+            $(`analysis-source-${source}`).addEventListener('click', () => selectAnalysisSource(source));
+        $('analysis-expand').addEventListener('click', toggleAnalysisDistricts);
+        $('analysis-flow-csv').addEventListener('click', exportAnalysisFlows);
+        $('analysis-delivery-csv').addEventListener('click', exportAnalysisDeliveries);
         for (const preset of HISTORY_CLOSED_PRESETS)
             $(`history-closed-preset-${preset}`).addEventListener('click', () => selectHistoryClosedPreset(preset));
         $('history-closed-more').addEventListener('click', () => loadClosedFlights(false));
@@ -11385,6 +12087,7 @@
             else if (activeView === 'logistics-report') refreshLogisticsReport();
             else if (activeView === 'national') return; // vue indépendante du site sélectionné
             else if (activeView === 'statistics') refreshDeliveryStats();
+            else if (activeView === 'analysis') refreshAnalysis();
             else if (['stocks', 'salama'].includes(activeView)) refreshNativeView(activeView);
             else refreshReadView();
         });

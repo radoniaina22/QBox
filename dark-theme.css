@@ -318,6 +318,11 @@
     html.qb-dark .transfer-history-quantity { color: var(--qb-text); }
     html.qb-dark .transfer-history-empty, html.qb-dark .transfer-history-no-items { color: var(--qb-muted); }
     html.qb-dark .transfer-history-empty { border: 1px dashed var(--qb-line-strong); background: var(--qb-surface-2); }
+    html.qb-dark .transfer-history-badge-exit { background: rgba(251, 191, 36, .14); color: rgb(252, 211, 77); }
+    html.qb-dark .transfer-history-print { border: 1px solid var(--qb-line-strong); background: var(--qb-surface-2); color: var(--qb-text); }
+    html.qb-dark .transfer-history-print:hover { border-color: var(--qb-text-2); background: var(--qb-surface); }
+    html.qb-dark .transfer-history-observation { border-left-color: rgb(251, 191, 36); background: rgba(251, 191, 36, .08); color: var(--qb-text-2); }
+    html.qb-dark .transfer-history-observation strong { color: var(--qb-text); }
     html.qb-dark .logistics-month { border: 1px solid var(--qb-line); }
     html.qb-dark .logistics-month h4 { color: var(--qb-text); }
     html.qb-dark .logistics-outgoing strong { color: var(--qb-text); }
